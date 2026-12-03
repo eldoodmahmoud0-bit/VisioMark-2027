@@ -4,6 +4,7 @@ import { LandingWelcome } from './components/LandingWelcome';
 import { HomeSection } from './components/HomeSection';
 import { PortfolioSection } from './components/PortfolioSection';
 import { OrderSection } from './components/OrderSection';
+import { ClientSurveySection } from './components/ClientSurveySection';
 import { ClientPortalSection } from './components/ClientPortalSection';
 import { AdminSection } from './components/AdminSection';
 import { AuthGateSection } from './components/AuthGateSection';
@@ -24,6 +25,7 @@ import {
   CaseStudy,
   ClientAccount,
   ClientMessage,
+  ClientSurvey,
   FunnelCounters,
   KanbanStage,
   OrderProject,
@@ -44,6 +46,7 @@ const KEY_MESSAGES = 'visiomark_messages_clean_v1';
 const KEY_ASSETS = 'visiomark_assets_clean_v1';
 const KEY_NOTIFICATIONS = 'visiomark_notifications_clean_v1';
 const KEY_ADMIN_SOUND = 'visiomark_admin_sound_clean_v1';
+const KEY_SURVEYS = 'visiomark_surveys_clean_v1';
 const SYNC_CHANNEL = 'visiomark_sync_channel_v1';
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -80,6 +83,9 @@ export default function App() {
   );
   const [notifications, setNotifications] = useState<AdminNotification[]>(() =>
     loadJson<AdminNotification[]>(KEY_NOTIFICATIONS, [])
+  );
+  const [surveys, setSurveys] = useState<ClientSurvey[]>(() =>
+    loadJson<ClientSurvey[]>(KEY_SURVEYS, [])
   );
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     loadJson<boolean>(KEY_ADMIN_SOUND, true)
@@ -196,6 +202,14 @@ export default function App() {
     }
   }, [soundEnabled]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_SURVEYS, JSON.stringify(surveys));
+    } catch {
+      // Ignore
+    }
+  }, [surveys]);
+
   // Real-time cross-tab synchronization for client registrations & notifications
   useEffect(() => {
     const triggerIncomingAdminAlert = (incomingNotif?: AdminNotification) => {
@@ -226,6 +240,9 @@ export default function App() {
       if (e.key === KEY_MESSAGES) {
         setMessages(loadJson<ClientMessage[]>(KEY_MESSAGES, []));
       }
+      if (e.key === KEY_SURVEYS) {
+        setSurveys(loadJson<ClientSurvey[]>(KEY_SURVEYS, []));
+      }
     };
 
     window.addEventListener('storage', handleStorage);
@@ -236,6 +253,7 @@ export default function App() {
       channel.onmessage = (event) => {
         if (event.data?.type === 'admin_notification') {
           setClients(loadJson<ClientAccount[]>(KEY_CLIENTS, []));
+          setSurveys(loadJson<ClientSurvey[]>(KEY_SURVEYS, []));
           const latest = loadJson<AdminNotification[]>(KEY_NOTIFICATIONS, []);
           setNotifications(latest);
           triggerIncomingAdminAlert(event.data.notification as AdminNotification);
@@ -409,7 +427,42 @@ export default function App() {
     setMessages([]);
     setUploadedAssets([]);
     setNotifications([]);
+    setSurveys([]);
     showToast('تم تصفير كافة العملاء والأرباح والبيانات بنجاح.');
+  };
+
+  const handleSubmitSurvey = (
+    payload: Omit<ClientSurvey, 'id' | 'createdAt'>
+  ): ClientSurvey => {
+    const newSurvey: ClientSurvey = {
+      ...payload,
+      id: `sv-${Date.now()}`,
+      createdAt: new Date().toLocaleString('ar-EG', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }),
+    };
+
+    const nextSurveys = [newSurvey, ...surveys];
+    setSurveys(nextSurveys);
+    try {
+      localStorage.setItem(KEY_SURVEYS, JSON.stringify(nextSurveys));
+    } catch {
+      // Ignore
+    }
+
+    pushAdminNotification({
+      type: 'survey_submitted',
+      title: `استبيان عميل جديد: ${newSurvey.brandName}`,
+      body: `أكمل "${newSurvey.fullName}" استبيان البراند بمؤشر جاهزية ${newSurvey.readinessScore}% (${newSurvey.monthlyBudget}).`,
+      clientName: newSurvey.fullName,
+      brandName: newSurvey.brandName,
+      phone: newSurvey.phone,
+      email: newSurvey.email,
+    });
+
+    showToast('تم إرسال الاستبيان بنجاح وإعداد تقريرك التشخيصي.');
+    return newSurvey;
   };
 
   const pushAdminNotification = (
@@ -696,6 +749,19 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'survey' && (
+          <ClientSurveySection
+            loggedInClient={loggedInClient}
+            onSubmitSurvey={handleSubmitSurvey}
+            onStartOrderFromSurvey={(cat, brief) => {
+              setPrefillCategory(cat);
+              setPrefillBrief(brief);
+              handleSelectTab('order');
+            }}
+            onShowToast={showToast}
+          />
+        )}
+
         {activeTab === 'client' &&
           (loggedInClient ? (
             <ClientPortalSection
@@ -709,6 +775,7 @@ export default function App() {
               onClientDecision={handleClientDecision}
               onSendMessage={handleSendClientMessage}
               onStartOrder={() => handleSelectTab('order')}
+              onOpenSurvey={() => handleSelectTab('survey')}
               onShowToast={showToast}
               onLogout={() => {
                 setSession({ role: 'guest' });
@@ -778,6 +845,7 @@ export default function App() {
               }
               onClearNotifications={() => setNotifications([])}
               onTestNotification={handleTestAdminNotification}
+              surveys={surveys}
               onResetAllData={handleResetAllData}
               onLogout={() => {
                 setSession({ role: 'guest' });
@@ -862,6 +930,13 @@ export default function App() {
               className="hover:text-white"
             >
               طلب وعقد
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('survey')}
+              className="hover:text-white"
+            >
+              استبيان العميل
             </button>
             <button
               type="button"

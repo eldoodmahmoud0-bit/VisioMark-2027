@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowLeft,
+  ClipboardList,
   LogIn,
   MessageCircle,
   Share2,
@@ -63,6 +64,15 @@ export const LandingWelcome: React.FC<LandingWelcomeProps> = ({
                 <span>فحص إعلانك في 30 ثانية</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => onNavigate('survey')}
+                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-5 py-3 text-sm font-bold text-indigo-200 transition-colors hover:bg-indigo-500/20"
+              >
+                <ClipboardList className="h-4 w-4" />
+                <span>استبيان العميل</span>
+              </button>
+
               {isGuest && (
                 <button
                   type="button"
@@ -76,17 +86,19 @@ export const LandingWelcome: React.FC<LandingWelcomeProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-[#090d16] p-6 text-center lg:col-span-4">
-            <img
-              src="/assets/aistudio/Gemini_Generated_Image_dpjxdldpjxdldpjx_bd8e1b74.jpg"
-              alt="شعار VisioMark الرسمي"
-              className="mb-4 h-28 w-28 rounded-2xl border border-slate-700/80 object-cover shadow-xl"
-            />
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-[#090d16] p-5 text-center lg:col-span-4">
+            <div className="mb-4 aspect-[4/3] w-full overflow-hidden rounded-xl border border-slate-700/80 shadow-xl">
+              <img
+                src="/assets/aistudio/Gemini_Generated_Image_16znya16znya16zn_37e04c74.jpg"
+                alt="إدارة شركة VisioMark — محمود ومهند"
+                className="h-full w-full object-cover object-center"
+              />
+            </div>
             <div className="text-lg font-black text-white">VisioMark</div>
-            <div className="mt-1 text-xs text-slate-400">
+            <div className="mt-1 text-xs font-bold text-emerald-400">
               إدارة: محمود & مهند
             </div>
-            <div className="mt-4 w-full border-t border-slate-800 pt-4 text-xs text-slate-300">
+            <div className="mt-3 w-full border-t border-slate-800 pt-3 text-xs text-slate-300">
               جاهزون لاستقبال استفسارك وتجهيز خطة التصميم المناسبة لمشروعك.
             </div>
           </div>

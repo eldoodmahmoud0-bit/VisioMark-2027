@@ -1,4 +1,11 @@
-export type TabId = 'auth' | 'home' | 'portfolio' | 'order' | 'client' | 'admin';
+export type TabId =
+  | 'auth'
+  | 'home'
+  | 'portfolio'
+  | 'order'
+  | 'survey'
+  | 'client'
+  | 'admin';
 
 export type AuditGoal = 'sales' | 'leads' | 'awareness';
 
@@ -152,7 +159,11 @@ export interface UploadedDesignAsset {
 
 export interface AdminNotification {
   id: string;
-  type: 'client_registered' | 'order_created' | 'client_message';
+  type:
+    | 'client_registered'
+    | 'order_created'
+    | 'client_message'
+    | 'survey_submitted';
   title: string;
   body: string;
   clientName?: string;
@@ -161,4 +172,32 @@ export interface AdminNotification {
   email?: string;
   createdAt: string;
   read: boolean;
+}
+
+export interface ClientSurvey {
+  id: string;
+  clientId?: string;
+  fullName: string;
+  brandName: string;
+  phone: string;
+  email: string;
+  industry: string;
+  businessStage: string;
+  socialLinks?: string;
+  goals: string[];
+  biggestChallenge: string;
+  designQualityRating: number;
+  messageClarityRating: number;
+  conversionRating: number;
+  targetAudience: string;
+  brandVibe: string[];
+  preferredColors: string[];
+  competitors?: string;
+  monthlyBudget: string;
+  timeline: string;
+  preferredChannel: string;
+  notes?: string;
+  readinessScore: number;
+  recommendedPackage: string;
+  createdAt: string;
 }

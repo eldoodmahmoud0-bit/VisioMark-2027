@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Image as ImageIcon,
   LogOut,
   Mail,
@@ -33,6 +34,7 @@ import {
   CaseStudy,
   ClientAccount,
   ClientMessage,
+  ClientSurvey,
   FunnelCounters,
   KanbanStage,
   OrderProject,
@@ -73,6 +75,7 @@ interface AdminSectionProps {
   onMarkAllNotificationsRead: () => void;
   onClearNotifications: () => void;
   onTestNotification: () => void;
+  surveys: ClientSurvey[];
   onResetAllData: () => void;
   onLogout: () => void;
 }
@@ -108,6 +111,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   onMarkAllNotificationsRead,
   onClearNotifications,
   onTestNotification,
+  surveys,
   onResetAllData,
   onLogout,
 }) => {
@@ -145,6 +149,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   const [browserNotifPerm, setBrowserNotifPerm] = useState(
     getBrowserNotificationStatus
   );
+  const [selectedSurvey, setSelectedSurvey] = useState<ClientSurvey | null>(null);
 
   const unreadNotifications = notifications.filter((n) => !n.read);
 
@@ -1285,6 +1290,202 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
           )}
         </div>
       </div>
+
+      {/* Client Surveys Results */}
+      <div className="mt-6 rounded-2xl border border-slate-800 bg-[#111827] p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-2.5">
+            <ClipboardList className="h-5 w-5 text-emerald-400" />
+            <div>
+              <h3 className="text-lg font-extrabold text-white">
+                نتائج استبيانات العملاء ({surveys.length})
+              </h3>
+              <p className="text-xs text-slate-400">
+                كل استبيان يعبئه عميل يظهر هنا بالتشخيص الكامل والأهداف والميزانية والذوق البصري.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {surveys.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-800 bg-[#090d16] px-6 py-10 text-center text-xs text-slate-500">
+            لا توجد استبيانات مرسلة من العملاء حتى الآن.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {surveys.map((sv) => (
+              <div
+                key={sv.id}
+                className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#090d16] p-4 text-xs"
+              >
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-mono-tabular text-[11px] text-slate-400">
+                      {sv.createdAt}
+                    </span>
+                    <span className="font-mono-tabular rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-extrabold text-emerald-300">
+                      الجاهزية: {sv.readinessScore}%
+                    </span>
+                  </div>
+                  <div className="text-sm font-extrabold text-white">
+                    {sv.brandName} — {sv.fullName}
+                  </div>
+                  <div className="mt-1 text-[11px] font-bold text-indigo-300">
+                    {sv.industry} · {sv.businessStage}
+                  </div>
+                  <div className="mt-2.5 space-y-1 text-slate-300">
+                    <div>
+                      <span className="text-slate-400">الميزانية: </span>
+                      <span className="font-bold">{sv.monthlyBudget}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">البدء: </span>
+                      <span className="font-bold">{sv.timeline}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">الباقة المقترحة: </span>
+                      <span className="font-bold text-emerald-300">
+                        {sv.recommendedPackage}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSurvey(sv)}
+                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-500"
+                  >
+                    عرض التفاصيل الكاملة
+                  </button>
+                  <a
+                    href={formatWhatsAppUrl(sv.phone)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 px-3 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-600/35"
+                  >
+                    <MessageCircle className="h-3 w-3" />
+                    <span>واتساب</span>
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Survey Detail Modal */}
+      {selectedSurvey && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setSelectedSurvey(null)}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-[#111827] p-6 shadow-2xl space-y-4 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <p className="font-mono-tabular text-xs font-bold text-emerald-400">
+                  جاهزية البراند: {selectedSurvey.readinessScore}% · {selectedSurvey.createdAt}
+                </p>
+                <h4 className="mt-1 text-lg font-black text-white">
+                  {selectedSurvey.brandName} ({selectedSurvey.fullName})
+                </h4>
+                <p className="mt-0.5 text-slate-400">
+                  {selectedSurvey.phone} · {selectedSurvey.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSurvey(null)}
+                className="rounded-lg border border-slate-700 px-3 py-1.5 font-bold text-slate-300 hover:bg-slate-800"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-800 bg-[#090d16] p-3.5">
+                <div className="text-slate-400">المجال والمرحلة</div>
+                <div className="mt-1 font-bold text-white">
+                  {selectedSurvey.industry} — {selectedSurvey.businessStage}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-[#090d16] p-3.5">
+                <div className="text-slate-400">الميزانية والتوقيت</div>
+                <div className="mt-1 font-bold text-white">
+                  {selectedSurvey.monthlyBudget} · {selectedSurvey.timeline}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4 space-y-2">
+              <div>
+                <span className="font-bold text-indigo-300">الأهداف: </span>
+                <span className="text-slate-200">{selectedSurvey.goals.join('، ')}</span>
+              </div>
+              <div>
+                <span className="font-bold text-rose-300">أكبر تحدٍ: </span>
+                <span className="text-slate-200">{selectedSurvey.biggestChallenge}</span>
+              </div>
+              <div>
+                <span className="font-bold text-emerald-300">الجمهور والطابع: </span>
+                <span className="text-slate-200">
+                  {selectedSurvey.targetAudience} · {selectedSurvey.brandVibe.join('، ')}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="font-bold text-slate-300">الألوان: </span>
+                {selectedSurvey.preferredColors.map((hex) => (
+                  <span
+                    key={hex}
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#111827] px-2 py-0.5 font-mono-tabular text-slate-200"
+                  >
+                    <span
+                      className="h-3 w-3 rounded-sm"
+                      style={{ backgroundColor: hex }}
+                    />
+                    {hex}
+                  </span>
+                ))}
+              </div>
+              {selectedSurvey.competitors && (
+                <div>
+                  <span className="font-bold text-slate-300">المنافسون / الإلهام: </span>
+                  <span className="text-slate-200">{selectedSurvey.competitors}</span>
+                </div>
+              )}
+              {selectedSurvey.notes && (
+                <div>
+                  <span className="font-bold text-slate-300">ملاحظات العميل: </span>
+                  <span className="text-slate-200">{selectedSurvey.notes}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-slate-400">تقييم العميل الحالي (من 5)</div>
+                <div className="mt-1 font-mono-tabular font-bold text-white">
+                  التصميم: {selectedSurvey.designQualityRating}/5 · الرسالة:{' '}
+                  {selectedSurvey.messageClarityRating}/5 · التحويل:{' '}
+                  {selectedSurvey.conversionRating}/5
+                </div>
+              </div>
+              <div className="text-left">
+                <div className="text-slate-400">الوسيلة المفضلة</div>
+                <div className="font-bold text-emerald-300">
+                  {selectedSurvey.preferredChannel}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Partner Quick Quote & Strategy Note Modal */}
       {editingOrder && (

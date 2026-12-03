@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
+  ClipboardList,
   Copy,
   Download,
   Eye,
@@ -40,6 +41,7 @@ interface ClientPortalSectionProps {
   ) => void;
   onSendMessage: (topic: string, body: string) => void;
   onStartOrder: () => void;
+  onOpenSurvey: () => void;
   onShowToast: (msg: string) => void;
   onLogout: () => void;
 }
@@ -64,6 +66,7 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
   onClientDecision,
   onSendMessage,
   onStartOrder,
+  onOpenSurvey,
   onShowToast,
   onLogout,
 }) => {
@@ -135,6 +138,15 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenSurvey}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+            <span>استبيان تطوير البراند</span>
+          </button>
+
           <button
             type="button"
             onClick={onStartOrder}
