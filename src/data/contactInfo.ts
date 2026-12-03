@@ -7,8 +7,8 @@ export const COMPANY_CONTACT = {
       waLink: 'https://wa.me/201299959480',
     },
     {
-      display: '01276982862',
-      waLink: 'https://wa.me/201276982862',
+      display: '01124904571',
+      waLink: 'https://wa.me/201124904571',
     },
   ],
 } as const;

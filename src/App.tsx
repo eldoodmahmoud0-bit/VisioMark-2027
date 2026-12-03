@@ -14,7 +14,12 @@ import {
 } from './data/seedData';
 import { COMPANY_CONTACT } from './data/contactInfo';
 import {
+  playNotificationChime,
+  showBrowserNotification,
+} from './utils/notifications';
+import {
   AdminAccount,
+  AdminNotification,
   AuthSession,
   CaseStudy,
   ClientAccount,
@@ -37,6 +42,9 @@ const KEY_ADMINS = 'visiomark_admins_clean_v1';
 const KEY_SESSION = 'visiomark_session_clean_v1';
 const KEY_MESSAGES = 'visiomark_messages_clean_v1';
 const KEY_ASSETS = 'visiomark_assets_clean_v1';
+const KEY_NOTIFICATIONS = 'visiomark_notifications_clean_v1';
+const KEY_ADMIN_SOUND = 'visiomark_admin_sound_clean_v1';
+const SYNC_CHANNEL = 'visiomark_sync_channel_v1';
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -69,6 +77,12 @@ export default function App() {
   );
   const [uploadedAssets, setUploadedAssets] = useState<UploadedDesignAsset[]>(() =>
     loadJson<UploadedDesignAsset[]>(KEY_ASSETS, [])
+  );
+  const [notifications, setNotifications] = useState<AdminNotification[]>(() =>
+    loadJson<AdminNotification[]>(KEY_NOTIFICATIONS, [])
+  );
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
+    loadJson<boolean>(KEY_ADMIN_SOUND, true)
   );
   const [session, setSession] = useState<AuthSession>(() =>
     loadJson<AuthSession>(KEY_SESSION, { role: 'guest' })
@@ -165,6 +179,75 @@ export default function App() {
       setToastMsg('مساحة التخزين في المتصفح ممتلئة — احذف بعض الصور القديمة.');
     }
   }, [uploadedAssets]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_NOTIFICATIONS, JSON.stringify(notifications));
+    } catch {
+      // Ignore
+    }
+  }, [notifications]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_ADMIN_SOUND, JSON.stringify(soundEnabled));
+    } catch {
+      // Ignore
+    }
+  }, [soundEnabled]);
+
+  // Real-time cross-tab synchronization for client registrations & notifications
+  useEffect(() => {
+    const triggerIncomingAdminAlert = (incomingNotif?: AdminNotification) => {
+      if (session.role !== 'admin') return;
+      if (soundEnabled) {
+        playNotificationChime();
+      }
+      if (incomingNotif) {
+        setToastMsg(`إشعار جديد: ${incomingNotif.body}`);
+        showBrowserNotification(incomingNotif.title, incomingNotif.body);
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === KEY_CLIENTS) {
+        setClients(loadJson<ClientAccount[]>(KEY_CLIENTS, []));
+      }
+      if (e.key === KEY_NOTIFICATIONS) {
+        const latest = loadJson<AdminNotification[]>(KEY_NOTIFICATIONS, []);
+        setNotifications(latest);
+        if (latest[0] && !latest[0].read) {
+          triggerIncomingAdminAlert(latest[0]);
+        }
+      }
+      if (e.key === KEY_ORDERS) {
+        setOrders(loadJson<OrderProject[]>(KEY_ORDERS, INITIAL_ORDERS));
+      }
+      if (e.key === KEY_MESSAGES) {
+        setMessages(loadJson<ClientMessage[]>(KEY_MESSAGES, []));
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel(SYNC_CHANNEL);
+      channel.onmessage = (event) => {
+        if (event.data?.type === 'admin_notification') {
+          setClients(loadJson<ClientAccount[]>(KEY_CLIENTS, []));
+          const latest = loadJson<AdminNotification[]>(KEY_NOTIFICATIONS, []);
+          setNotifications(latest);
+          triggerIncomingAdminAlert(event.data.notification as AdminNotification);
+        }
+      };
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      channel?.close();
+    };
+  }, [session.role, soundEnabled]);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -325,7 +408,115 @@ export default function App() {
     setClients([]);
     setMessages([]);
     setUploadedAssets([]);
+    setNotifications([]);
     showToast('تم تصفير كافة العملاء والأرباح والبيانات بنجاح.');
+  };
+
+  const pushAdminNotification = (
+    item: Omit<AdminNotification, 'id' | 'createdAt' | 'read'>
+  ) => {
+    const timestamp = new Date().toLocaleString('ar-EG', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+    const created: AdminNotification = {
+      ...item,
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: timestamp,
+      read: false,
+    };
+
+    const nextNotifications = [created, ...notifications];
+    setNotifications(nextNotifications);
+    try {
+      localStorage.setItem(KEY_NOTIFICATIONS, JSON.stringify(nextNotifications));
+    } catch {
+      // Ignore storage error
+    }
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel(SYNC_CHANNEL);
+        ch.postMessage({ type: 'admin_notification', notification: created });
+        ch.close();
+      } catch {
+        // Ignore
+      }
+    }
+
+    showBrowserNotification(created.title, created.body);
+  };
+
+  const handleRegisterClientAccount = (
+    account: ClientAccount,
+    switchToClientTab: boolean
+  ) => {
+    const nextClients = [account, ...clients];
+    setClients(nextClients);
+    try {
+      localStorage.setItem(KEY_CLIENTS, JSON.stringify(nextClients));
+    } catch {
+      // Ignore
+    }
+
+    pushAdminNotification({
+      type: 'client_registered',
+      title: `عميل جديد سجّل في VisioMark: ${account.brandName}`,
+      body: `قام "${account.fullName}" بتسجيل حساب للنشاط "${account.brandName}" (${account.phone}).`,
+      clientName: account.fullName,
+      brandName: account.brandName,
+      phone: account.phone,
+      email: account.email,
+    });
+
+    setSession({
+      role: 'client',
+      clientId: account.id,
+      fullName: account.fullName,
+      brandName: account.brandName,
+    });
+    if (switchToClientTab) {
+      setActiveTab('client');
+    }
+    showToast(`مرحباً بك يا ${account.fullName} — تم إنشاء حسابك بنجاح.`);
+  };
+
+  const handleLoginAdminAccount = (
+    account: AdminAccount,
+    switchToAdminTab: boolean
+  ) => {
+    setSession({
+      role: 'admin',
+      partnerName: account.partnerName,
+      email: account.email,
+    });
+    if (switchToAdminTab) {
+      setActiveTab('admin');
+    }
+    const unread = notifications.filter((n) => !n.read).length;
+    if (unread > 0) {
+      if (soundEnabled) {
+        playNotificationChime();
+      }
+      showToast(`مرحباً ${account.partnerName} — لديك ${unread} إشعار لتسجيل عملاء جدد.`);
+    } else {
+      showToast(`مرحباً بك في إدارة الشركة، ${account.partnerName}.`);
+    }
+  };
+
+  const handleTestAdminNotification = () => {
+    if (soundEnabled) {
+      playNotificationChime();
+    }
+    const shown = showBrowserNotification(
+      'تجربة إشعار الإدارة — VisioMark',
+      'إشعارات تسجيل العملاء الجدد تعمل الآن بنجاح.'
+    );
+    showToast(
+      shown
+        ? 'تم إرسال إشعار تجريبي للمتصفح وتشغيل الصوت.'
+        : 'تم تشغيل التنبيه — فعّل إشعارات المتصفح لتصلك على سطح المكتب أيضاً.'
+    );
   };
 
   const handleUploadAssets = (
@@ -397,11 +588,14 @@ export default function App() {
       ? admins.find((a) => a.partnerName === session.partnerName) || null
       : null;
 
+  const unreadAdminNotifications = notifications.filter((n) => !n.read).length;
+
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar
         activeTab={activeTab}
         session={session}
+        unreadAdminNotifications={unreadAdminNotifications}
         onSelectTab={handleSelectTab}
         onOpenAuth={() => {
           if (session.role === 'admin') {
@@ -422,17 +616,7 @@ export default function App() {
             clients={clients}
             admins={admins}
             onContinueAsGuest={() => handleSelectTab('home')}
-            onRegisterClient={(account) => {
-              setClients((prev) => [account, ...prev]);
-              setSession({
-                role: 'client',
-                clientId: account.id,
-                fullName: account.fullName,
-                brandName: account.brandName,
-              });
-              setActiveTab('client');
-              showToast(`مرحباً بك يا ${account.fullName} — تم إنشاء حسابك بنجاح.`);
-            }}
+            onRegisterClient={(account) => handleRegisterClientAccount(account, true)}
             onLoginClient={(account) => {
               setSession({
                 role: 'client',
@@ -453,15 +637,7 @@ export default function App() {
               setActiveTab('admin');
               showToast(`تم تفعيل حساب الإدارة (${account.partnerName}).`);
             }}
-            onLoginAdmin={(account) => {
-              setSession({
-                role: 'admin',
-                partnerName: account.partnerName,
-                email: account.email,
-              });
-              setActiveTab('admin');
-              showToast(`مرحباً بك في إدارة الشركة، ${account.partnerName}.`);
-            }}
+            onLoginAdmin={(account) => handleLoginAdminAccount(account, true)}
           />
         )}
 
@@ -546,16 +722,7 @@ export default function App() {
               initialPortalType="client"
               clients={clients}
               admins={admins}
-              onRegisterClient={(account) => {
-                setClients((prev) => [account, ...prev]);
-                setSession({
-                  role: 'client',
-                  clientId: account.id,
-                  fullName: account.fullName,
-                  brandName: account.brandName,
-                });
-                showToast(`مرحباً بك يا ${account.fullName} — تم إنشاء حسابك بنجاح.`);
-              }}
+              onRegisterClient={(account) => handleRegisterClientAccount(account, false)}
               onLoginClient={(account) => {
                 setSession({
                   role: 'client',
@@ -575,15 +742,7 @@ export default function App() {
                 setActiveTab('admin');
                 showToast(`تم تفعيل حساب الإدارة (${account.partnerName}).`);
               }}
-              onLoginAdmin={(account) => {
-                setSession({
-                  role: 'admin',
-                  partnerName: account.partnerName,
-                  email: account.email,
-                });
-                setActiveTab('admin');
-                showToast(`مرحباً بك في إدارة الشركة، ${account.partnerName}.`);
-              }}
+              onLoginAdmin={(account) => handleLoginAdminAccount(account, true)}
             />
           ))}
 
@@ -606,6 +765,19 @@ export default function App() {
               uploadedAssets={uploadedAssets}
               onUploadAssets={handleUploadAssets}
               onDeleteAsset={handleDeleteAsset}
+              notifications={notifications}
+              soundEnabled={soundEnabled}
+              onToggleSound={() => setSoundEnabled((prev) => !prev)}
+              onMarkNotificationRead={(id) =>
+                setNotifications((prev) =>
+                  prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+                )
+              }
+              onMarkAllNotificationsRead={() =>
+                setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+              }
+              onClearNotifications={() => setNotifications([])}
+              onTestNotification={handleTestAdminNotification}
               onResetAllData={handleResetAllData}
               onLogout={() => {
                 setSession({ role: 'guest' });
@@ -619,17 +791,7 @@ export default function App() {
               initialPortalType="admin"
               clients={clients}
               admins={admins}
-              onRegisterClient={(account) => {
-                setClients((prev) => [account, ...prev]);
-                setSession({
-                  role: 'client',
-                  clientId: account.id,
-                  fullName: account.fullName,
-                  brandName: account.brandName,
-                });
-                setActiveTab('client');
-                showToast(`مرحباً بك يا ${account.fullName} — تم إنشاء حسابك بنجاح.`);
-              }}
+              onRegisterClient={(account) => handleRegisterClientAccount(account, true)}
               onLoginClient={(account) => {
                 setSession({
                   role: 'client',
@@ -649,14 +811,7 @@ export default function App() {
                 });
                 showToast(`تم تفعيل حساب الإدارة (${account.partnerName}).`);
               }}
-              onLoginAdmin={(account) => {
-                setSession({
-                  role: 'admin',
-                  partnerName: account.partnerName,
-                  email: account.email,
-                });
-                showToast(`مرحباً بك في إدارة الشركة، ${account.partnerName}.`);
-              }}
+              onLoginAdmin={(account) => handleLoginAdminAccount(account, false)}
             />
           ))}
       </main>

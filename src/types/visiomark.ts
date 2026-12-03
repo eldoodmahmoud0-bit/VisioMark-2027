@@ -149,3 +149,16 @@ export interface UploadedDesignAsset {
   uploadedBy: PartnerName;
   createdAt: string;
 }
+
+export interface AdminNotification {
+  id: string;
+  type: 'client_registered' | 'order_created' | 'client_message';
+  title: string;
+  body: string;
+  clientName?: string;
+  brandName?: string;
+  phone?: string;
+  email?: string;
+  createdAt: string;
+  read: boolean;
+}

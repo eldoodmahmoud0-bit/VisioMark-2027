@@ -4,6 +4,7 @@ import { AuthSession, TabId } from '../types/visiomark';
 interface NavbarProps {
   activeTab: TabId;
   session: AuthSession;
+  unreadAdminNotifications?: number;
   onSelectTab: (tab: TabId) => void;
   onOpenAuth: () => void;
 }
@@ -19,6 +20,7 @@ const NAV_ITEMS: { id: TabId; label: string }[] = [
 export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
   session,
+  unreadAdminNotifications = 0,
   onSelectTab,
   onOpenAuth,
 }) => {
@@ -53,18 +55,27 @@ export const Navbar: React.FC<NavbarProps> = ({
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
+            const showBadge =
+              item.id === 'admin' &&
+              session.role === 'admin' &&
+              unreadAdminNotifications > 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`whitespace-nowrap shrink-0 border-b-2 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border-b-2 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                   isActive
                     ? 'border-indigo-400 text-white'
                     : 'border-transparent text-slate-400 hover:text-slate-100'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {showBadge && (
+                  <span className="font-mono-tabular rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                    {unreadAdminNotifications}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -84,18 +95,27 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="flex items-center gap-2 overflow-x-auto border-t border-slate-800/70 px-4 py-2 md:hidden">
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
+          const showBadge =
+            item.id === 'admin' &&
+            session.role === 'admin' &&
+            unreadAdminNotifications > 0;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onSelectTab(item.id)}
-              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 isActive
                   ? 'bg-indigo-600 text-white'
                   : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
               }`}
             >
-              {item.label}
+              <span>{item.label}</span>
+              {showBadge && (
+                <span className="font-mono-tabular rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                  {unreadAdminNotifications}
+                </span>
+              )}
             </button>
           );
         })}

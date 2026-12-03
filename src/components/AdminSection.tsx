@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  Bell,
+  Check,
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
@@ -14,13 +16,20 @@ import {
   Upload,
   UserCheck,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { KANBAN_COLUMNS } from '../data/seedData';
 import { COMPANY_CONTACT } from '../data/contactInfo';
 import { compressImageFile } from '../utils/imageUpload';
 import {
+  getBrowserNotificationStatus,
+  requestBrowserNotificationPermission,
+} from '../utils/notifications';
+import {
   AdminAccount,
+  AdminNotification,
   CaseStudy,
   ClientAccount,
   ClientMessage,
@@ -57,6 +66,13 @@ interface AdminSectionProps {
     assets: Omit<UploadedDesignAsset, 'id' | 'uploadedBy' | 'createdAt'>[]
   ) => void;
   onDeleteAsset: (assetId: string) => void;
+  notifications: AdminNotification[];
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+  onMarkNotificationRead: (id: string) => void;
+  onMarkAllNotificationsRead: () => void;
+  onClearNotifications: () => void;
+  onTestNotification: () => void;
   onResetAllData: () => void;
   onLogout: () => void;
 }
@@ -85,6 +101,13 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   uploadedAssets,
   onUploadAssets,
   onDeleteAsset,
+  notifications,
+  soundEnabled,
+  onToggleSound,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+  onClearNotifications,
+  onTestNotification,
   onResetAllData,
   onLogout,
 }) => {
@@ -119,6 +142,19 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   const [userDirectoryTab, setUserDirectoryTab] = useState<'clients' | 'admins'>('clients');
   const [userSearch, setUserSearch] = useState('');
+  const [browserNotifPerm, setBrowserNotifPerm] = useState(
+    getBrowserNotificationStatus
+  );
+
+  const unreadNotifications = notifications.filter((n) => !n.read);
+
+  const handleEnableBrowserNotifications = async () => {
+    const result = await requestBrowserNotificationPermission();
+    setBrowserNotifPerm(result);
+    if (result === 'granted') {
+      onTestNotification();
+    }
+  };
 
   const formatWhatsAppUrl = (phone: string): string => {
     const digits = phone.replace(/[^\d]/g, '');
@@ -370,6 +406,158 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
             <span>خروج</span>
           </button>
         </div>
+      </div>
+
+      {/* Live Admin Notifications Center */}
+      <div className="mb-6 rounded-2xl border border-slate-800 bg-[#111827] p-5">
+        <div className="mb-4 flex flex-col justify-between gap-3 border-b border-slate-800 pb-4 lg:flex-row lg:items-center">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
+              <Bell className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-extrabold text-white">
+                  إشعارات تسجيل العملاء والنشاط الفوري
+                </h3>
+                {unreadNotifications.length > 0 && (
+                  <span className="font-mono-tabular rounded-md bg-rose-500 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                    {unreadNotifications.length} جديد
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400">
+                يظهر هنا تنبيه فوري بالصوت وإشعار المتصفح بمجرد تسجيل أي عميل جديد في التطبيق.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {browserNotifPerm !== 'unsupported' &&
+              (browserNotifPerm === 'granted' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300">
+                  <Check className="h-3.5 w-3.5" />
+                  <span>إشعارات المتصفح مفعّلة</span>
+                </span>
+              ) : browserNotifPerm === 'denied' ? (
+                <span className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-300">
+                  إشعارات المتصفح محظورة من الإعدادات
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleEnableBrowserNotifications}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>تفعيل إشعارات المتصفح</span>
+                </button>
+              ))}
+
+            <button
+              type="button"
+              onClick={onTestNotification}
+              className="rounded-xl border border-slate-700 bg-[#090d16] px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-800"
+            >
+              تجربة الإشعار
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                soundEnabled
+                  ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200'
+                  : 'border-slate-700 bg-[#090d16] text-slate-400'
+              }`}
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+              <span>{soundEnabled ? 'الصوت مفعّل' : 'الصوت مكتوم'}</span>
+            </button>
+
+            {unreadNotifications.length > 0 && (
+              <button
+                type="button"
+                onClick={onMarkAllNotificationsRead}
+                className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500"
+              >
+                تحديد الكل كمقروء
+              </button>
+            )}
+
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearNotifications}
+                className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-400 hover:text-rose-300"
+              >
+                مسح السجل
+              </button>
+            )}
+          </div>
+        </div>
+
+        {notifications.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-800 bg-[#090d16] px-6 py-6 text-center text-xs text-slate-500">
+            لا توجد إشعارات جديدة حالياً — سيصلك إشعار هنا فور تسجيل أي عميل جديد.
+          </div>
+        ) : (
+          <div className="max-h-72 space-y-2.5 overflow-y-auto">
+            {notifications.map((notif) => (
+              <div
+                key={notif.id}
+                className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 text-xs sm:flex-row sm:items-center ${
+                  notif.read
+                    ? 'border-slate-800 bg-[#090d16]'
+                    : 'border-emerald-500/45 bg-emerald-500/10'
+                }`}
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-white">{notif.title}</span>
+                    {!notif.read && (
+                      <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
+                        جديد
+                      </span>
+                    )}
+                    <span className="font-mono-tabular text-[11px] text-slate-400">
+                      {notif.createdAt}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-slate-200">{notif.body}</p>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {notif.phone && (
+                    <a
+                      href={formatWhatsAppUrl(notif.phone)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-600/35"
+                    >
+                      <MessageCircle className="h-3 w-3" />
+                      <span>تواصل واتساب</span>
+                    </a>
+                  )}
+                  {!notif.read && (
+                    <button
+                      type="button"
+                      onClick={() => onMarkNotificationRead(notif.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#111827] px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-800"
+                    >
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      <span>تمت القراءة</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Zeroed / Live KPI Strip */}
