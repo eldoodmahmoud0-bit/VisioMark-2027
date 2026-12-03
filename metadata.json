@@ -1,0 +1,6 @@
+{
+  "name": "VisioMark",
+  "description": "منظومة التصميم الإبداعي والتسويق القائم على النتائج — تصميم ذكي يجمع سيكولوجية البيع واختبارات A/B والهوية البصرية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

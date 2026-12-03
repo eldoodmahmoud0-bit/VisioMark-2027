@@ -1,0 +1,649 @@
+import { useEffect, useState } from 'react';
+import { Navbar } from './components/Navbar';
+import { HomeSection } from './components/HomeSection';
+import { PortfolioSection } from './components/PortfolioSection';
+import { OrderSection } from './components/OrderSection';
+import { ClientPortalSection } from './components/ClientPortalSection';
+import { AdminSection } from './components/AdminSection';
+import { AuthGateSection } from './components/AuthGateSection';
+import {
+  INITIAL_CASE_STUDIES,
+  INITIAL_FUNNEL,
+  INITIAL_ORDERS,
+} from './data/seedData';
+import {
+  AdminAccount,
+  AuthSession,
+  CaseStudy,
+  ClientAccount,
+  ClientMessage,
+  FunnelCounters,
+  KanbanStage,
+  OrderProject,
+  PartnerName,
+  PaymentStatus,
+  PortfolioCategory,
+  TabId,
+} from './types/visiomark';
+
+const KEY_ORDERS = 'visiomark_orders_clean_v1';
+const KEY_FUNNEL = 'visiomark_funnel_clean_v1';
+const KEY_CASES = 'visiomark_cases_clean_v1';
+const KEY_CLIENTS = 'visiomark_clients_clean_v1';
+const KEY_ADMINS = 'visiomark_admins_clean_v1';
+const KEY_SESSION = 'visiomark_session_clean_v1';
+const KEY_MESSAGES = 'visiomark_messages_clean_v1';
+
+function loadJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const [orders, setOrders] = useState<OrderProject[]>(() =>
+    loadJson<OrderProject[]>(KEY_ORDERS, INITIAL_ORDERS)
+  );
+  const [funnel, setFunnel] = useState<FunnelCounters>(() =>
+    loadJson<FunnelCounters>(KEY_FUNNEL, INITIAL_FUNNEL)
+  );
+  const [caseStudies, setCaseStudies] = useState<CaseStudy[]>(() =>
+    loadJson<CaseStudy[]>(KEY_CASES, INITIAL_CASE_STUDIES)
+  );
+  const [clients, setClients] = useState<ClientAccount[]>(() =>
+    loadJson<ClientAccount[]>(KEY_CLIENTS, [])
+  );
+  const [admins, setAdmins] = useState<AdminAccount[]>(() =>
+    loadJson<AdminAccount[]>(KEY_ADMINS, [])
+  );
+  const [messages, setMessages] = useState<ClientMessage[]>(() =>
+    loadJson<ClientMessage[]>(KEY_MESSAGES, [])
+  );
+  const [session, setSession] = useState<AuthSession>(() =>
+    loadJson<AuthSession>(KEY_SESSION, { role: 'guest' })
+  );
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    const saved = loadJson<AuthSession>(KEY_SESSION, { role: 'guest' });
+    if (saved.role === 'admin') return 'admin';
+    if (saved.role === 'client') return 'client';
+    return 'auth';
+  });
+
+  const [selectedClientOrderId, setSelectedClientOrderId] = useState<string>('');
+  const [partnerFilter, setPartnerFilter] = useState<'الكل' | PartnerName>('الكل');
+
+  const [prefillBrief, setPrefillBrief] = useState<string | undefined>(undefined);
+  const [prefillCategory, setPrefillCategory] = useState<
+    Exclude<PortfolioCategory, 'الكل'> | undefined
+  >(undefined);
+  const [prefillService, setPrefillService] = useState<string | undefined>(undefined);
+
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Clear legacy v1 demo keys if present
+  useEffect(() => {
+    try {
+      localStorage.removeItem('visiomark_orders_v1');
+      localStorage.removeItem('visiomark_funnel_v1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_ORDERS, JSON.stringify(orders));
+    } catch {
+      // Ignore
+    }
+  }, [orders]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_FUNNEL, JSON.stringify(funnel));
+    } catch {
+      // Ignore
+    }
+  }, [funnel]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_CASES, JSON.stringify(caseStudies));
+    } catch {
+      // Ignore
+    }
+  }, [caseStudies]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_CLIENTS, JSON.stringify(clients));
+    } catch {
+      // Ignore
+    }
+  }, [clients]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_ADMINS, JSON.stringify(admins));
+    } catch {
+      // Ignore
+    }
+  }, [admins]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_SESSION, JSON.stringify(session));
+    } catch {
+      // Ignore
+    }
+  }, [session]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_MESSAGES, JSON.stringify(messages));
+    } catch {
+      // Ignore
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (!toastMsg) return;
+    const timer = window.setTimeout(() => setToastMsg(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toastMsg]);
+
+  const showToast = (msg: string) => setToastMsg(msg);
+
+  const handleSelectTab = (tab: TabId) => {
+    setActiveTab(tab);
+    if (tab === 'portfolio') {
+      setFunnel((prev) => ({ ...prev, portfolioViews: prev.portfolioViews + 1 }));
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAuditRun = () => {
+    setFunnel((prev) => ({ ...prev, adAudits: prev.adAudits + 1 }));
+  };
+
+  const handleStartOrderFromAudit = (brief: string, service: string) => {
+    setPrefillBrief(brief);
+    setPrefillService(service);
+    setActiveTab('order');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOrderSimilarFromPortfolio = (
+    category: Exclude<PortfolioCategory, 'الكل'>,
+    note: string
+  ) => {
+    setPrefillCategory(category);
+    setPrefillBrief(note);
+    setActiveTab('order');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCreateOrder: Parameters<typeof OrderSection>[0]['onCreateOrder'] = (
+    payload
+  ) => {
+    const nextNumber = 101 + orders.length;
+    const assignedPartner: PartnerName = nextNumber % 2 === 0 ? 'مهند' : 'محمود';
+    const newOrder: OrderProject = {
+      ...payload,
+      id: `ord-${Date.now()}`,
+      trackingCode: `VM-2026-${nextNumber}`,
+      stage: 'new',
+      assignedPartner,
+      quotedPriceEgp: null,
+      paymentStatus: 'pending_quote',
+      strategyNote:
+        'تم استلام الطلب والعقد بنجاح. يعمل الفريق حالياً على إعداد ملف Brand DNA وبناء فرضية اختبار A/B الأولى.',
+      abComparison: {
+        variantALabel: 'النسخة A — قيد التحليل',
+        variantACtr: '—',
+        variantACostPerMsg: '—',
+        variantBLabel: 'النسخة B — قيد التحليل',
+        variantBCtr: '—',
+        variantBCostPerMsg: '—',
+        winner: 'A',
+        insight: 'ستظهر بيانات المقارنة بمجرد إطلاق الحملة بعد التسعير والاعتماد.',
+      },
+      clientApprovalStatus: 'pending',
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+
+    setOrders((prev) => [newOrder, ...prev]);
+    setSelectedClientOrderId(newOrder.id);
+    setFunnel((prev) => ({
+      ...prev,
+      contractsSigned: prev.contractsSigned + 1,
+    }));
+    return newOrder;
+  };
+
+  const handleClientDecision = (
+    orderId: string,
+    decision: 'approved' | 'revision_requested',
+    note?: string
+  ) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              clientApprovalStatus: decision,
+              clientRevisionNote: note ?? o.clientRevisionNote,
+              stage: decision === 'approved' ? 'delivered' : o.stage,
+            }
+          : o
+      )
+    );
+    showToast(
+      decision === 'approved'
+        ? 'تم اعتماد التصميم النهائي بنجاح وتحديث المرحلة.'
+        : 'تم إرسال ملاحظة التعديل مباشرة إلى لوحة الإدارة.'
+    );
+  };
+
+  const handleMoveStage = (orderId: string, stage: KanbanStage) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, stage } : o))
+    );
+    showToast('تم تحديث مرحلة المشروع في لوحة Kanban.');
+  };
+
+  const handleAssignPartner = (orderId: string, partner: PartnerName) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, assignedPartner: partner } : o))
+    );
+    showToast(`تم إسناد المشروع إلى ${partner}.`);
+  };
+
+  const handleUpdateQuoteAndPayment = (
+    orderId: string,
+    quotedPriceEgp: number | null,
+    paymentStatus: PaymentStatus,
+    strategyNote: string
+  ) => {
+    setOrders((prev) =>
+      prev.map((o) => {
+        if (o.id !== orderId) return o;
+        const wasPaidOrCredit =
+          o.paymentStatus === 'paid' || o.paymentStatus === 'credit_active';
+        const nowPaidOrCredit =
+          paymentStatus === 'paid' || paymentStatus === 'credit_active';
+        if (!wasPaidOrCredit && nowPaidOrCredit) {
+          setFunnel((f) => ({ ...f, activePaidClients: f.activePaidClients + 1 }));
+        }
+        return {
+          ...o,
+          quotedPriceEgp,
+          paymentStatus,
+          strategyNote,
+        };
+      })
+    );
+    showToast('تم حفظ التسعير ومذكرة Strategy Note في بوابة العميل.');
+  };
+
+  const handleAddCaseStudy = (study: Omit<CaseStudy, 'id'>) => {
+    const newCase: CaseStudy = {
+      ...study,
+      id: `cs-${Date.now()}`,
+    };
+    setCaseStudies((prev) => [newCase, ...prev]);
+    showToast('تمت إضافة دراسة الحالة بنجاح إلى معرض النتائج.');
+  };
+
+  const handleResetAllData = () => {
+    setOrders(INITIAL_ORDERS);
+    setFunnel(INITIAL_FUNNEL);
+    setCaseStudies(INITIAL_CASE_STUDIES);
+    setClients([]);
+    setMessages([]);
+    showToast('تم تصفير كافة العملاء والأرباح والبيانات بنجاح.');
+  };
+
+  const handleSendClientMessage = (topic: string, body: string) => {
+    if (session.role !== 'client') return;
+    const account = clients.find((c) => c.id === session.clientId);
+    if (!account) return;
+    const newMsg: ClientMessage = {
+      id: `msg-${Date.now()}`,
+      clientId: account.id,
+      clientName: account.fullName,
+      brandName: account.brandName,
+      clientEmail: account.email,
+      topic,
+      body,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setMessages((prev) => [newMsg, ...prev]);
+    showToast('تم إرسال رسالتك إلى فريق الإدارة بنجاح.');
+  };
+
+  const handleReplyToMessage = (messageId: string, replyText: string) => {
+    if (session.role !== 'admin') return;
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId
+          ? {
+              ...m,
+              adminReply: replyText,
+              repliedBy: session.partnerName,
+              repliedAt: new Date().toISOString().slice(0, 10),
+            }
+          : m
+      )
+    );
+    showToast('تم إرسال رد الإدارة للعميل.');
+  };
+
+  const loggedInClient =
+    session.role === 'client'
+      ? clients.find((c) => c.id === session.clientId) || null
+      : null;
+
+  const loggedInAdmin =
+    session.role === 'admin'
+      ? admins.find((a) => a.email === session.email) || null
+      : null;
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <Navbar
+        activeTab={activeTab}
+        session={session}
+        onSelectTab={handleSelectTab}
+        onOpenAuth={() => {
+          if (session.role === 'admin') {
+            handleSelectTab('admin');
+          } else if (session.role === 'client') {
+            handleSelectTab('client');
+          } else {
+            handleSelectTab('auth');
+          }
+        }}
+      />
+
+      <main className="flex-1">
+        {activeTab === 'auth' && (
+          <AuthGateSection
+            key="auth-entry"
+            initialPortalType="client"
+            clients={clients}
+            admins={admins}
+            onContinueAsGuest={() => handleSelectTab('home')}
+            onRegisterClient={(account) => {
+              setClients((prev) => [account, ...prev]);
+              setSession({
+                role: 'client',
+                clientId: account.id,
+                fullName: account.fullName,
+                brandName: account.brandName,
+              });
+              setActiveTab('client');
+              showToast(`مرحباً بك يا ${account.fullName} — تم إنشاء حسابك بنجاح.`);
+            }}
+            onLoginClient={(account) => {
+              setSession({
+                role: 'client',
+                clientId: account.id,
+                fullName: account.fullName,
+                brandName: account.brandName,
+              });
+              setActiveTab('client');
+              showToast(`تم تسجيل الدخول لحساب ${account.brandName}.`);
+            }}
+            onRegisterAdmin={(account) => {
+              setAdmins((prev) => [...prev, account]);
+              setSession({
+                role: 'admin',
+                partnerName: account.partnerName,
+                email: account.email,
+              });
+              setActiveTab('admin');
+              showToast(`تم تفعيل حساب الإدارة (${account.partnerName}).`);
+            }}
+            onLoginAdmin={(account) => {
+              setSession({
+                role: 'admin',
+                partnerName: account.partnerName,
+                email: account.email,
+              });
+              setActiveTab('admin');
+              showToast(`مرحباً بك في إدارة الشركة، ${account.partnerName}.`);
+            }}
+          />
+        )}
+
+        {activeTab === 'home' && (
+          <HomeSection
+            onNavigate={handleSelectTab}
+            onAuditRun={handleAuditRun}
+            onStartOrderFromAudit={handleStartOrderFromAudit}
+          />
+        )}
+
+        {activeTab === 'portfolio' && (
+          <PortfolioSection
+            caseStudies={caseStudies}
+            onOrderSimilar={handleOrderSimilarFromPortfolio}
+            onStartFirstOrder={() => handleSelectTab('order')}
+          />
+        )}
+
+        {activeTab === 'order' && (
+          <OrderSection
+            loggedInClient={loggedInClient}
+            prefillBrief={prefillBrief}
+            prefillCategory={prefillCategory}
+            prefillService={prefillService}
+            onOrderStarted={() =>
+              setFunnel((prev) => ({ ...prev, ordersStarted: prev.ordersStarted + 1 }))
+            }
+            onCreateOrder={handleCreateOrder}
+            onGoToClientPortal={(id) => {
+              setSelectedClientOrderId(id);
+              handleSelectTab('client');
+            }}
+            onShowToast={showToast}
+          />
+        )}
+
+        {activeTab === 'client' &&
+          (loggedInClient ? (
+            <ClientPortalSection
+              client={loggedInClient}
+              admins={admins}
+              orders={orders}
+              messages={messages}
+              selectedOrderId={selectedClientOrderId}
+              onSelectOrderId={setSelectedClientOrderId}
+              onClientDecision={handleClientDecision}
+              onSendMessage={handleSendClientMessage}
+              onStartOrder={() => handleSelectTab('order')}
+              onShowToast={showToast}
+              onLogout={() => {
+                setSession({ role: 'guest' });
+                setActiveTab('auth');
+                showToast('تم تسجيل الخروج من حساب العميل.');
+              }}
+            />
+          ) : (
+            <AuthGateSection
+              key="auth-client"
+              initialPortalType="client"
+              clients={clients}
+              admins={admins}
+              onRegisterClient={(account) => {
+                setClients((prev) => [account, ...prev]);
+                setSession({
+                  role: 'client',
+                  clientId: account.id,
+                  fullName: account.fullName,
+                  brandName: account.brandName,
+                });
+                showToast(`مرحباً بك يا ${account.fullName} — تم إنشاء حسابك بنجاح.`);
+              }}
+              onLoginClient={(account) => {
+                setSession({
+                  role: 'client',
+                  clientId: account.id,
+                  fullName: account.fullName,
+                  brandName: account.brandName,
+                });
+                showToast(`تم تسجيل الدخول لحساب ${account.brandName}.`);
+              }}
+              onRegisterAdmin={(account) => {
+                setAdmins((prev) => [...prev, account]);
+                setSession({
+                  role: 'admin',
+                  partnerName: account.partnerName,
+                  email: account.email,
+                });
+                setActiveTab('admin');
+                showToast(`تم تفعيل حساب الإدارة (${account.partnerName}).`);
+              }}
+              onLoginAdmin={(account) => {
+                setSession({
+                  role: 'admin',
+                  partnerName: account.partnerName,
+                  email: account.email,
+                });
+                setActiveTab('admin');
+                showToast(`مرحباً بك في إدارة الشركة، ${account.partnerName}.`);
+              }}
+            />
+          ))}
+
+        {activeTab === 'admin' &&
+          (loggedInAdmin ? (
+            <AdminSection
+              admin={loggedInAdmin}
+              clients={clients}
+              orders={orders}
+              messages={messages}
+              funnel={funnel}
+              activePartnerFilter={partnerFilter}
+              onChangePartnerFilter={setPartnerFilter}
+              onMoveStage={handleMoveStage}
+              onAssignPartner={handleAssignPartner}
+              onUpdateQuoteAndPayment={handleUpdateQuoteAndPayment}
+              onReplyToMessage={handleReplyToMessage}
+              onAddCaseStudy={handleAddCaseStudy}
+              onResetAllData={handleResetAllData}
+              onLogout={() => {
+                setSession({ role: 'guest' });
+                setActiveTab('auth');
+                showToast('تم تسجيل الخروج من إدارة الشركة.');
+              }}
+            />
+          ) : (
+            <AuthGateSection
+              key="auth-admin"
+              initialPortalType="admin"
+              clients={clients}
+              admins={admins}
+              onRegisterClient={(account) => {
+                setClients((prev) => [account, ...prev]);
+                setSession({
+                  role: 'client',
+                  clientId: account.id,
+                  fullName: account.fullName,
+                  brandName: account.brandName,
+                });
+                setActiveTab('client');
+                showToast(`مرحباً بك يا ${account.fullName} — تم إنشاء حسابك بنجاح.`);
+              }}
+              onLoginClient={(account) => {
+                setSession({
+                  role: 'client',
+                  clientId: account.id,
+                  fullName: account.fullName,
+                  brandName: account.brandName,
+                });
+                setActiveTab('client');
+                showToast(`تم تسجيل الدخول لحساب ${account.brandName}.`);
+              }}
+              onRegisterAdmin={(account) => {
+                setAdmins((prev) => [...prev, account]);
+                setSession({
+                  role: 'admin',
+                  partnerName: account.partnerName,
+                  email: account.email,
+                });
+                showToast(`تم تفعيل حساب الإدارة (${account.partnerName}).`);
+              }}
+              onLoginAdmin={(account) => {
+                setSession({
+                  role: 'admin',
+                  partnerName: account.partnerName,
+                  email: account.email,
+                });
+                showToast(`مرحباً بك في إدارة الشركة، ${account.partnerName}.`);
+              }}
+            />
+          ))}
+      </main>
+
+      <footer className="border-t border-slate-800/80 bg-[#090d16]/90 py-6">
+        <div className="mx-auto flex max-w-[1240px] flex-col items-center justify-between gap-3 px-4 text-xs text-slate-400 sm:flex-row sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/assets/aistudio/Gemini_Generated_Image_dpjxdldpjxdldpjx_bd8e1b74.jpg"
+              alt="شعار VisioMark"
+              className="h-7 w-7 rounded-lg border border-slate-700/70 object-cover"
+            />
+            <span className="font-extrabold text-slate-200">VisioMark</span>
+            <span aria-hidden="true">·</span>
+            <span>منظومة التصميم الإبداعي والتسويق القائم على النتائج</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('portfolio')}
+              className="hover:text-white"
+            >
+              معرض النتائج
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('order')}
+              className="hover:text-white"
+            >
+              طلب وعقد
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('client')}
+              className="hover:text-white"
+            >
+              بوابة العميل
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('admin')}
+              className="hover:text-white"
+            >
+              إدارة الشركة
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-6 z-50 max-w-sm rounded-xl border border-emerald-500/60 bg-[#0f172a] px-4 py-3 text-xs font-bold text-white shadow-2xl"
+        >
+          {toastMsg}
+        </div>
+      )}
+    </div>
+  );
+}

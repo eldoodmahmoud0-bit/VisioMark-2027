@@ -1,0 +1,105 @@
+import React from 'react';
+import { AuthSession, TabId } from '../types/visiomark';
+
+interface NavbarProps {
+  activeTab: TabId;
+  session: AuthSession;
+  onSelectTab: (tab: TabId) => void;
+  onOpenAuth: () => void;
+}
+
+const NAV_ITEMS: { id: TabId; label: string }[] = [
+  { id: 'home', label: 'الرئيسية والفحص' },
+  { id: 'portfolio', label: 'معرض النتائج' },
+  { id: 'order', label: 'طلب وعقد' },
+  { id: 'client', label: 'بوابة العميل' },
+  { id: 'admin', label: 'إدارة الشركة' },
+];
+
+export const Navbar: React.FC<NavbarProps> = ({
+  activeTab,
+  session,
+  onSelectTab,
+  onOpenAuth,
+}) => {
+  const actionLabel =
+    session.role === 'client'
+      ? `حساب: ${session.brandName}`
+      : session.role === 'admin'
+        ? `الإدارة: ${session.partnerName}`
+        : 'تسجيل / دخول';
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-8 px-4 py-3 sm:px-6">
+        <button
+          type="button"
+          onClick={() => onSelectTab('home')}
+          className="flex shrink-0 items-center gap-2.5 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg"
+        >
+          <img
+            src="/assets/aistudio/Gemini_Generated_Image_dpjxdldpjxdldpjx_bd8e1b74.jpg"
+            alt="شعار VisioMark"
+            className="h-9 w-9 rounded-xl border border-slate-700/70 object-cover"
+          />
+          <span className="whitespace-nowrap text-lg font-extrabold tracking-tight text-slate-50">
+            VisioMark
+          </span>
+        </button>
+
+        <nav
+          aria-label="التنقل الرئيسي"
+          className="hidden items-center gap-6 md:flex"
+        >
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectTab(item.id)}
+                className={`whitespace-nowrap shrink-0 border-b-2 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  isActive
+                    ? 'border-indigo-400 text-white'
+                    : 'border-transparent text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="whitespace-nowrap shrink-0 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          >
+            {actionLabel}
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 overflow-x-auto border-t border-slate-800/70 px-4 py-2 md:hidden">
+        {NAV_ITEMS.map((item) => {
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectTab(item.id)}
+              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                isActive
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+    </header>
+  );
+};
