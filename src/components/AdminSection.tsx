@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { KANBAN_COLUMNS } from '../data/seedData';
+import { COMPANY_CONTACT } from '../data/contactInfo';
 import { compressImageFile } from '../utils/imageUpload';
 import {
   AdminAccount,
@@ -291,7 +292,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
       <div className="mb-6 flex flex-col justify-between gap-4 border-b border-slate-800 pb-5 md:flex-row md:items-center">
         <div>
           <p className="text-xs font-bold text-emerald-400">
-            إدارة الشركة · مسجّل باسم: {admin.partnerName} ({admin.email})
+            إدارة الشركة · مسجّل باسم: {admin.partnerName}
           </p>
           <h2 className="mt-1 text-2xl font-extrabold text-white sm:text-3xl">
             لوحة إدارة الشركة — محمود & مهند
@@ -569,10 +570,10 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {admins.map((adm) => {
-              const isCurrent = adm.email === admin.email;
+              const isCurrent = adm.partnerName === admin.partnerName;
               return (
                 <div
-                  key={adm.email}
+                  key={adm.partnerName}
                   className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#090d16] p-4 text-xs"
                 >
                   <div className="flex items-center gap-3">
@@ -588,8 +589,8 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
                           </span>
                         )}
                       </div>
-                      <div dir="ltr" className="font-mono-tabular mt-0.5 text-right text-[11px] text-slate-400">
-                        {adm.email}
+                      <div className="mt-0.5 text-[11px] text-slate-400">
+                        دخول إداري بالاسم وكلمة المرور
                       </div>
                     </div>
                   </div>
@@ -832,7 +833,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
             </p>
           </div>
           <span className="font-mono-tabular text-xs font-bold text-indigo-300">
-            {admin.email}
+            {admin.email || COMPANY_CONTACT.email}
           </span>
         </div>
 

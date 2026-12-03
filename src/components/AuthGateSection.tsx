@@ -44,8 +44,9 @@ export const AuthGateSection: React.FC<AuthGateSectionProps> = ({
   const [loginPassword, setLoginPassword] = useState('');
 
   // Admin Setup / Login State
-  const [partnerName, setPartnerName] = useState<PartnerName>('محمود');
-  const [adminEmail, setAdminEmail] = useState('');
+  const [partnerName, setPartnerName] = useState<PartnerName>(
+    admins[0]?.partnerName || 'محمود'
+  );
   const [adminPassword, setAdminPassword] = useState('');
 
   const [errorMsg, setErrorMsg] = useState('');
@@ -134,41 +135,35 @@ export const AuthGateSection: React.FC<AuthGateSectionProps> = ({
     e.preventDefault();
     setErrorMsg('');
 
-    if (!adminEmail.includes('@')) {
-      setErrorMsg('يرجى إدخال البريد الإلكتروني الخاص بالإدارة.');
-      return;
-    }
     if (adminPassword.length < 6) {
       setErrorMsg('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
       return;
     }
 
-    const normalizedEmail = adminEmail.trim().toLowerCase();
     setIsSubmitting(true);
     try {
       const incomingHash = await hashSecret(adminPassword);
 
       if (adminMode === 'setup') {
-        const partnerExists = admins.some(
-          (a) => a.partnerName === partnerName || a.email.toLowerCase() === normalizedEmail
-        );
+        const partnerExists = admins.some((a) => a.partnerName === partnerName);
         if (partnerExists) {
-          setErrorMsg('هذا الشريك أو البريد مفعّل بالفعل. استخدم تسجيل الدخول.');
+          setErrorMsg(`حساب "${partnerName}" مفعّل بالفعل. اختر تسجيل الدخول.`);
           return;
         }
         const newAdmin: AdminAccount = {
           partnerName,
-          email: normalizedEmail,
           passwordHash: incomingHash,
           createdAt: new Date().toISOString().slice(0, 10),
         };
         onRegisterAdmin(newAdmin);
       } else {
-        const matched = admins.find(
-          (a) => a.email.toLowerCase() === normalizedEmail
-        );
-        if (!matched || matched.passwordHash !== incomingHash) {
-          setErrorMsg('بيانات دخول إدارة الشركة غير صحيحة.');
+        const matched = admins.find((a) => a.partnerName === partnerName);
+        if (!matched) {
+          setErrorMsg(`لم يتم تفعيل حساب "${partnerName}" بعد. اضغط على "تفعيل الشريك الثاني" لتعيين كلمة مرور له.`);
+          return;
+        }
+        if (matched.passwordHash !== incomingHash) {
+          setErrorMsg('كلمة المرور غير صحيحة.');
           return;
         }
         onLoginAdmin(matched);
@@ -408,42 +403,29 @@ export const AuthGateSection: React.FC<AuthGateSectionProps> = ({
             </div>
 
             <form onSubmit={handleAdminSubmit} className="space-y-4">
-              {adminMode === 'setup' && (
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-200">
-                    اختر الشريك الإداري
-                  </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    {(['محمود', 'مهند'] as PartnerName[]).map((name) => (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() => setPartnerName(name)}
-                        className={`rounded-xl border py-2.5 text-sm font-bold transition-colors ${
-                          partnerName === name
-                            ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
-                            : 'border-slate-700 bg-[#090d16] text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-200">
-                  البريد الإلكتروني للإدارة
+                  اختر الاسم في الإدارة
                 </label>
-                <input
-                  type="email"
-                  dir="ltr"
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="eldoodmahmoud0@gmail.com"
-                  className="w-full rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2.5 text-right text-sm text-white outline-none focus:border-emerald-500"
-                />
+                <div className="grid grid-cols-2 gap-3">
+                  {(['محمود', 'مهند'] as PartnerName[]).map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => {
+                        setPartnerName(name);
+                        setErrorMsg('');
+                      }}
+                      className={`rounded-xl border py-2.5 text-sm font-bold transition-colors ${
+                        partnerName === name
+                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
+                          : 'border-slate-700 bg-[#090d16] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div>

@@ -37,7 +37,7 @@ export interface ClientAccount {
 
 export interface AdminAccount {
   partnerName: PartnerName;
-  email: string;
+  email?: string;
   passwordHash: string;
   createdAt: string;
 }
@@ -45,7 +45,7 @@ export interface AdminAccount {
 export type AuthSession =
   | { role: 'guest' }
   | { role: 'client'; clientId: string; fullName: string; brandName: string }
-  | { role: 'admin'; partnerName: PartnerName; email: string };
+  | { role: 'admin'; partnerName: PartnerName; email?: string };
 
 export interface BrandDna {
   primaryColor: string;

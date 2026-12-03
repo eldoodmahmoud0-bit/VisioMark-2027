@@ -394,7 +394,7 @@ export default function App() {
 
   const loggedInAdmin =
     session.role === 'admin'
-      ? admins.find((a) => a.email === session.email) || null
+      ? admins.find((a) => a.partnerName === session.partnerName) || null
       : null;
 
   return (

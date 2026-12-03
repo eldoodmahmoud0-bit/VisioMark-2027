@@ -88,7 +88,10 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
     myOrders.find((o) => o.id === selectedOrderId) || myOrders[0] || null;
 
   const managementEmails = Array.from(
-    new Set([DEFAULT_MANAGEMENT_EMAIL, ...admins.map((a) => a.email)])
+    new Set([
+      DEFAULT_MANAGEMENT_EMAIL,
+      ...admins.map((a) => a.email).filter((e): e is string => Boolean(e)),
+    ])
   );
   const primaryEmail = managementEmails[0];
 
