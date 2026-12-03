@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navbar } from './components/Navbar';
+import { LandingWelcome } from './components/LandingWelcome';
 import { HomeSection } from './components/HomeSection';
 import { PortfolioSection } from './components/PortfolioSection';
 import { OrderSection } from './components/OrderSection';
@@ -11,6 +12,7 @@ import {
   INITIAL_FUNNEL,
   INITIAL_ORDERS,
 } from './data/seedData';
+import { COMPANY_CONTACT } from './data/contactInfo';
 import {
   AdminAccount,
   AuthSession,
@@ -24,6 +26,7 @@ import {
   PaymentStatus,
   PortfolioCategory,
   TabId,
+  UploadedDesignAsset,
 } from './types/visiomark';
 
 const KEY_ORDERS = 'visiomark_orders_clean_v1';
@@ -33,6 +36,7 @@ const KEY_CLIENTS = 'visiomark_clients_clean_v1';
 const KEY_ADMINS = 'visiomark_admins_clean_v1';
 const KEY_SESSION = 'visiomark_session_clean_v1';
 const KEY_MESSAGES = 'visiomark_messages_clean_v1';
+const KEY_ASSETS = 'visiomark_assets_clean_v1';
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -63,6 +67,9 @@ export default function App() {
   const [messages, setMessages] = useState<ClientMessage[]>(() =>
     loadJson<ClientMessage[]>(KEY_MESSAGES, [])
   );
+  const [uploadedAssets, setUploadedAssets] = useState<UploadedDesignAsset[]>(() =>
+    loadJson<UploadedDesignAsset[]>(KEY_ASSETS, [])
+  );
   const [session, setSession] = useState<AuthSession>(() =>
     loadJson<AuthSession>(KEY_SESSION, { role: 'guest' })
   );
@@ -75,6 +82,7 @@ export default function App() {
 
   const [selectedClientOrderId, setSelectedClientOrderId] = useState<string>('');
   const [partnerFilter, setPartnerFilter] = useState<'الكل' | PartnerName>('الكل');
+  const [homeView, setHomeView] = useState<'welcome' | 'audit'>('welcome');
 
   const [prefillBrief, setPrefillBrief] = useState<string | undefined>(undefined);
   const [prefillCategory, setPrefillCategory] = useState<
@@ -151,6 +159,14 @@ export default function App() {
   }, [messages]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(KEY_ASSETS, JSON.stringify(uploadedAssets));
+    } catch {
+      setToastMsg('مساحة التخزين في المتصفح ممتلئة — احذف بعض الصور القديمة.');
+    }
+  }, [uploadedAssets]);
+
+  useEffect(() => {
     if (!toastMsg) return;
     const timer = window.setTimeout(() => setToastMsg(null), 3500);
     return () => window.clearTimeout(timer);
@@ -160,6 +176,9 @@ export default function App() {
 
   const handleSelectTab = (tab: TabId) => {
     setActiveTab(tab);
+    if (tab === 'home') {
+      setHomeView('welcome');
+    }
     if (tab === 'portfolio') {
       setFunnel((prev) => ({ ...prev, portfolioViews: prev.portfolioViews + 1 }));
     }
@@ -305,7 +324,32 @@ export default function App() {
     setCaseStudies(INITIAL_CASE_STUDIES);
     setClients([]);
     setMessages([]);
+    setUploadedAssets([]);
     showToast('تم تصفير كافة العملاء والأرباح والبيانات بنجاح.');
+  };
+
+  const handleUploadAssets = (
+    items: Omit<UploadedDesignAsset, 'id' | 'uploadedBy' | 'createdAt'>[]
+  ) => {
+    if (session.role !== 'admin' || items.length === 0) return;
+    const now = new Date().toISOString().slice(0, 10);
+    const created: UploadedDesignAsset[] = items.map((item, idx) => ({
+      ...item,
+      id: `asset-${Date.now()}-${idx}`,
+      uploadedBy: session.partnerName,
+      createdAt: now,
+    }));
+    setUploadedAssets((prev) => [...created, ...prev]);
+    showToast(
+      created.length === 1
+        ? 'تم رفع الصورة ونشرها في بوابة العميل بنجاح.'
+        : `تم رفع ${created.length} صور ونشرها في بوابة العميل بنجاح.`
+    );
+  };
+
+  const handleDeleteAsset = (assetId: string) => {
+    setUploadedAssets((prev) => prev.filter((a) => a.id !== assetId));
+    showToast('تم حذف الصورة من بوابة العميل.');
   };
 
   const handleSendClientMessage = (topic: string, body: string) => {
@@ -421,13 +465,34 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'home' && (
-          <HomeSection
-            onNavigate={handleSelectTab}
-            onAuditRun={handleAuditRun}
-            onStartOrderFromAudit={handleStartOrderFromAudit}
-          />
-        )}
+        {activeTab === 'home' &&
+          (homeView === 'welcome' ? (
+            <LandingWelcome
+              isGuest={session.role === 'guest'}
+              onNavigate={handleSelectTab}
+              onOpenAdAudit={() => {
+                setHomeView('audit');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          ) : (
+            <div>
+              <div className="mx-auto max-w-[1240px] px-4 pt-6 sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => setHomeView('welcome')}
+                  className="text-xs font-bold text-indigo-400 hover:underline"
+                >
+                  ← العودة إلى الرسالة الترحيبية
+                </button>
+              </div>
+              <HomeSection
+                onNavigate={handleSelectTab}
+                onAuditRun={handleAuditRun}
+                onStartOrderFromAudit={handleStartOrderFromAudit}
+              />
+            </div>
+          ))}
 
         {activeTab === 'portfolio' && (
           <PortfolioSection
@@ -462,6 +527,7 @@ export default function App() {
               admins={admins}
               orders={orders}
               messages={messages}
+              uploadedAssets={uploadedAssets}
               selectedOrderId={selectedClientOrderId}
               onSelectOrderId={setSelectedClientOrderId}
               onClientDecision={handleClientDecision}
@@ -525,6 +591,7 @@ export default function App() {
           (loggedInAdmin ? (
             <AdminSection
               admin={loggedInAdmin}
+              admins={admins}
               clients={clients}
               orders={orders}
               messages={messages}
@@ -536,6 +603,9 @@ export default function App() {
               onUpdateQuoteAndPayment={handleUpdateQuoteAndPayment}
               onReplyToMessage={handleReplyToMessage}
               onAddCaseStudy={handleAddCaseStudy}
+              uploadedAssets={uploadedAssets}
+              onUploadAssets={handleUploadAssets}
+              onDeleteAsset={handleDeleteAsset}
               onResetAllData={handleResetAllData}
               onLogout={() => {
                 setSession({ role: 'guest' });
@@ -603,7 +673,27 @@ export default function App() {
             <span aria-hidden="true">·</span>
             <span>منظومة التصميم الإبداعي والتسويق القائم على النتائج</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            {COMPANY_CONTACT.whatsappNumbers.map((num) => (
+              <a
+                key={num.display}
+                href={num.waLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                dir="ltr"
+                className="font-mono-tabular text-emerald-400 hover:text-emerald-300"
+              >
+                WA: {num.display}
+              </a>
+            ))}
+            <a
+              href={COMPANY_CONTACT.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sky-400 hover:text-sky-300"
+            >
+              فيسبوك
+            </a>
             <button
               type="button"
               onClick={() => handleSelectTab('portfolio')}

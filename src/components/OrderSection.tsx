@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, FileText, CreditCard, Banknote, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Check, Copy, FileText, CreditCard, Banknote, ArrowRight, ArrowLeft, MessageCircle, Share2 } from 'lucide-react';
 import {
   ClientAccount,
   OrderProject,
@@ -7,6 +7,7 @@ import {
   PortfolioCategory,
 } from '../types/visiomark';
 import { SERVICE_OPTIONS } from '../data/seedData';
+import { COMPANY_CONTACT } from '../data/contactInfo';
 
 interface OrderSectionProps {
   loggedInClient: ClientAccount | null;
@@ -595,6 +596,37 @@ export const OrderSection: React.FC<OrderSectionProps> = ({
                 <div className="sm:col-span-2">
                   <span className="text-slate-400">الخدمة: </span>
                   <strong className="text-indigo-300">{createdOrder.serviceType}</strong>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4">
+                <div className="mb-2.5 text-xs font-bold text-slate-200">
+                  تواصل مباشر لتأكيد السعر عبر واتساب أو فيسبوك:
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {COMPANY_CONTACT.whatsappNumbers.map((num) => (
+                    <a
+                      key={num.display}
+                      href={`${num.waLink}?text=${encodeURIComponent(
+                        `مرحباً VisioMark، أتممت الطلب رقم ${createdOrder.trackingCode} لبراند "${createdOrder.brandName}" (${createdOrder.paymentMethod === 'cash' ? 'كاش' : 'ائتمان'}) وأرغب في معرفة السعر.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span dir="ltr" className="font-mono-tabular">{num.display}</span>
+                    </a>
+                  ))}
+                  <a
+                    href={COMPANY_CONTACT.facebookUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-xs font-bold text-sky-300 hover:bg-sky-500/20"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>صفحة فيسبوك</span>
+                  </a>
                 </div>
               </div>
 

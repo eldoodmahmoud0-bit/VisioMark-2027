@@ -2,20 +2,27 @@ import React, { useState } from 'react';
 import {
   CheckCircle2,
   Copy,
+  Download,
+  Eye,
+  Image as ImageIcon,
   LogOut,
   Mail,
+  MessageCircle,
   MessageSquarePlus,
   MessageSquareWarning,
   PhoneCall,
   PlusCircle,
   Send,
+  Share2,
 } from 'lucide-react';
 import { KANBAN_COLUMNS } from '../data/seedData';
+import { COMPANY_CONTACT } from '../data/contactInfo';
 import {
   AdminAccount,
   ClientAccount,
   ClientMessage,
   OrderProject,
+  UploadedDesignAsset,
 } from '../types/visiomark';
 
 interface ClientPortalSectionProps {
@@ -23,6 +30,7 @@ interface ClientPortalSectionProps {
   admins: AdminAccount[];
   orders: OrderProject[];
   messages: ClientMessage[];
+  uploadedAssets: UploadedDesignAsset[];
   selectedOrderId: string;
   onSelectOrderId: (id: string) => void;
   onClientDecision: (
@@ -36,7 +44,7 @@ interface ClientPortalSectionProps {
   onLogout: () => void;
 }
 
-const DEFAULT_MANAGEMENT_EMAIL = 'eldoodmahmoud0@gmail.com';
+const DEFAULT_MANAGEMENT_EMAIL = COMPANY_CONTACT.email;
 
 const MESSAGE_TOPICS = [
   'استفسار عن السعر وخطط التعاقد',
@@ -50,6 +58,7 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
   admins,
   orders,
   messages,
+  uploadedAssets,
   selectedOrderId,
   onSelectOrderId,
   onClientDecision,
@@ -61,6 +70,7 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
   const [topic, setTopic] = useState(MESSAGE_TOPICS[0]);
   const [messageBody, setMessageBody] = useState('');
   const [revisionNote, setRevisionNote] = useState('');
+  const [previewAsset, setPreviewAsset] = useState<UploadedDesignAsset | null>(null);
 
   const myOrders = orders.filter(
     (o) =>
@@ -69,6 +79,10 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
   );
 
   const myMessages = messages.filter((m) => m.clientId === client.id);
+
+  const visibleAssets = uploadedAssets.filter(
+    (a) => a.targetClientId === 'all' || a.targetClientId === client.id
+  );
 
   const activeOrder =
     myOrders.find((o) => o.id === selectedOrderId) || myOrders[0] || null;
@@ -189,6 +203,98 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
         </div>
       </div>
 
+      {/* Design Assets Uploaded by Company Management */}
+      <div className="mb-8 rounded-2xl border border-slate-800 bg-[#111827] p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <h3 className="text-lg font-extrabold text-white">
+              التصميمات والصور المرسلة من الإدارة ({visibleAssets.length})
+            </h3>
+            <p className="text-xs text-slate-400">
+              هنا تظهر جميع الصور والتصميمات التي ترفعها إدارة الشركة لعلامتك التجارية لمعاينتها أو تحميلها أو إرسال ملاحظاتك عليها.
+            </p>
+          </div>
+          <ImageIcon className="h-5 w-5 shrink-0 text-emerald-400" />
+        </div>
+
+        {visibleAssets.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-800 bg-[#090d16] px-6 py-10 text-center text-xs text-slate-400">
+            لا توجد صور أو تصميمات مرفوعة حالياً — عند قيام الإدارة برفع تصميمات لك ستظهر هنا فوراً.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleAssets.map((asset) => (
+              <article
+                key={asset.id}
+                className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#090d16]"
+              >
+                <button
+                  type="button"
+                  onClick={() => setPreviewAsset(asset)}
+                  className="group relative aspect-[4/3] w-full overflow-hidden bg-slate-950 text-right"
+                >
+                  <img
+                    src={asset.imageDataUrl}
+                    alt={asset.title}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                  <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-lg bg-slate-950/85 px-2.5 py-1 text-[11px] font-bold text-white">
+                    <Eye className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>معاينة</span>
+                  </span>
+                </button>
+
+                <div className="flex flex-1 flex-col justify-between p-4 text-xs">
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <span className="font-bold text-emerald-400">
+                        {asset.targetClientId === client.id
+                          ? 'مخصص لبراندك'
+                          : 'إصدار عام للعملاء'}
+                      </span>
+                      <span className="font-mono-tabular">
+                        {asset.uploadedBy} · {asset.createdAt}
+                      </span>
+                    </div>
+                    <h4 className="text-sm font-extrabold text-white">{asset.title}</h4>
+                    {asset.notes && (
+                      <p className="mt-1.5 leading-relaxed text-slate-300">
+                        {asset.notes}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+                    <a
+                      href={asset.imageDataUrl}
+                      download={`${asset.title.replace(/\s+/g, '_')}.jpg`}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-indigo-500"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>تحميل الصورة</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTopic('ملاحظة أو فكرة جديدة للبراند');
+                        setMessageBody(`بخصوص التصميم "${asset.title}": `);
+                        document
+                          .getElementById('client-direct-message-form')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }}
+                      className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200 hover:bg-slate-800"
+                    >
+                      ملاحظة للإدارة
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Direct Communication Tools with Management */}
       <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Management Contact Info & Quick Actions */}
@@ -239,6 +345,78 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
                 </div>
               ))}
 
+              {/* WhatsApp Company Numbers */}
+              <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4">
+                <div className="mb-1 flex items-center gap-2 text-xs font-bold text-emerald-400">
+                  <MessageCircle className="h-4 w-4" />
+                  <span>التواصل المباشر عبر واتساب الشركة</span>
+                </div>
+                <p className="mb-3 text-xs text-slate-400">
+                  اضغط لفتح محادثة واتساب فورية مع فريق الإدارة على أي من الرقمين:
+                </p>
+                <div className="space-y-2">
+                  {COMPANY_CONTACT.whatsappNumbers.map((num) => (
+                    <div
+                      key={num.display}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#111827] px-3 py-2"
+                    >
+                      <span
+                        dir="ltr"
+                        className="font-mono-tabular text-xs font-bold text-white"
+                      >
+                        {num.display}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <a
+                          href={`${num.waLink}?text=${encodeURIComponent(
+                            `مرحباً إدارة VisioMark، معكم ${client.fullName} (${client.brandName})`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+                        >
+                          واتساب
+                        </a>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(num.display);
+                              onShowToast(`تم نسخ الرقم: ${num.display}`);
+                            } catch {
+                              onShowToast(`رقم الواتساب: ${num.display}`);
+                            }
+                          }}
+                          className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-800"
+                        >
+                          نسخ
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Official Facebook Page */}
+              <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4">
+                <div className="mb-1 flex items-center gap-2 text-xs font-bold text-sky-400">
+                  <Share2 className="h-4 w-4" />
+                  <span>صفحة فيسبوك الرسمية للشركة</span>
+                </div>
+                <p className="mb-3 text-xs text-slate-400">
+                  تابع آخر أعمالنا أو راسلنا مباشرة عبر صفحة فيسبوك الرسمية.
+                </p>
+                <a
+                  href={COMPANY_CONTACT.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-xs font-bold text-sky-300 transition-colors hover:bg-sky-500/20"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>زيارة صفحة فيسبوك VisioMark</span>
+                </a>
+              </div>
+
               <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4">
                 <div className="mb-1 flex items-center gap-2 text-xs font-bold text-emerald-400">
                   <PhoneCall className="h-4 w-4" />
@@ -260,7 +438,7 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
         </div>
 
         {/* Direct Message Box & Conversation Thread */}
-        <div className="lg:col-span-7">
+        <div id="client-direct-message-form" className="lg:col-span-7">
           <div className="rounded-2xl border border-slate-800 bg-[#111827] p-6">
             <div className="mb-4 flex items-center justify-between gap-2">
               <div>
@@ -470,6 +648,62 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
                   <span>إرسال طلب تعديل</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Design Lightbox Modal */}
+      {previewAsset && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setPreviewAsset(null)}
+        >
+          <div
+            className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-700 bg-[#111827] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+              <div>
+                <h4 className="text-base font-extrabold text-white">
+                  {previewAsset.title}
+                </h4>
+                <p className="font-mono-tabular text-xs text-slate-400">
+                  بواسطة {previewAsset.uploadedBy} · {previewAsset.createdAt}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewAsset(null)}
+                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-800"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <div className="max-h-[70vh] overflow-auto bg-[#090d16] p-4 text-center">
+              <img
+                src={previewAsset.imageDataUrl}
+                alt={previewAsset.title}
+                referrerPolicy="no-referrer"
+                className="mx-auto max-h-[62vh] rounded-xl object-contain"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-5 py-4 text-xs">
+              <p className="text-slate-300">
+                {previewAsset.notes || 'لا توجد ملاحظات إضافية على هذا التصميم.'}
+              </p>
+              <a
+                href={previewAsset.imageDataUrl}
+                download={`${previewAsset.title.replace(/\s+/g, '_')}.jpg`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-500"
+              >
+                <Download className="h-4 w-4" />
+                <span>تحميل الصورة</span>
+              </a>
             </div>
           </div>
         </div>

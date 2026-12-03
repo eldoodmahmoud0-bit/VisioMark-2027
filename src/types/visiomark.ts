@@ -138,3 +138,14 @@ export interface ClientMessage {
   repliedBy?: PartnerName;
   repliedAt?: string;
 }
+
+export interface UploadedDesignAsset {
+  id: string;
+  title: string;
+  notes?: string;
+  imageDataUrl: string;
+  targetClientId: string; // 'all' or specific ClientAccount.id
+  targetLabel: string;
+  uploadedBy: PartnerName;
+  createdAt: string;
+}

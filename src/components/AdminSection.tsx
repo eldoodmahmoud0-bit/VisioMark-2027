@@ -1,6 +1,23 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, LogOut, Plus, RotateCcw, UserCheck } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon,
+  LogOut,
+  Mail,
+  MessageCircle,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
 import { KANBAN_COLUMNS } from '../data/seedData';
+import { compressImageFile } from '../utils/imageUpload';
 import {
   AdminAccount,
   CaseStudy,
@@ -12,10 +29,12 @@ import {
   PartnerName,
   PaymentStatus,
   PortfolioCategory,
+  UploadedDesignAsset,
 } from '../types/visiomark';
 
 interface AdminSectionProps {
   admin: AdminAccount;
+  admins: AdminAccount[];
   clients: ClientAccount[];
   orders: OrderProject[];
   messages: ClientMessage[];
@@ -32,6 +51,11 @@ interface AdminSectionProps {
   ) => void;
   onReplyToMessage: (messageId: string, replyText: string) => void;
   onAddCaseStudy: (study: Omit<CaseStudy, 'id'>) => void;
+  uploadedAssets: UploadedDesignAsset[];
+  onUploadAssets: (
+    assets: Omit<UploadedDesignAsset, 'id' | 'uploadedBy' | 'createdAt'>[]
+  ) => void;
+  onDeleteAsset: (assetId: string) => void;
   onResetAllData: () => void;
   onLogout: () => void;
 }
@@ -45,6 +69,7 @@ const PAYMENT_LABELS: Record<PaymentStatus, string> = {
 
 export const AdminSection: React.FC<AdminSectionProps> = ({
   admin,
+  admins,
   clients,
   orders,
   messages,
@@ -56,6 +81,9 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   onUpdateQuoteAndPayment,
   onReplyToMessage,
   onAddCaseStudy,
+  uploadedAssets,
+  onUploadAssets,
+  onDeleteAsset,
   onResetAllData,
   onLogout,
 }) => {
@@ -76,8 +104,39 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   const [csSolution, setCsSolution] = useState('');
   const [csResult, setCsResult] = useState('');
   const [csStrategy, setCsStrategy] = useState('');
+  const [csImageUrl, setCsImageUrl] = useState('');
+
+  const [assetTitle, setAssetTitle] = useState('');
+  const [assetTargetClientId, setAssetTargetClientId] = useState<string>('all');
+  const [assetNotes, setAssetNotes] = useState('');
+  const [stagedImages, setStagedImages] = useState<
+    { id: string; fileName: string; dataUrl: string }[]
+  >([]);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [confirmReset, setConfirmReset] = useState(false);
+  const [userDirectoryTab, setUserDirectoryTab] = useState<'clients' | 'admins'>('clients');
+  const [userSearch, setUserSearch] = useState('');
+
+  const formatWhatsAppUrl = (phone: string): string => {
+    const digits = phone.replace(/[^\d]/g, '');
+    if (!digits) return '#';
+    if (digits.startsWith('0')) return `https://wa.me/2${digits}`;
+    if (digits.startsWith('20')) return `https://wa.me/${digits}`;
+    return `https://wa.me/${digits}`;
+  };
+
+  const normalizedQuery = userSearch.trim().toLowerCase();
+  const filteredClients = normalizedQuery
+    ? clients.filter(
+        (c) =>
+          c.fullName.toLowerCase().includes(normalizedQuery) ||
+          c.brandName.toLowerCase().includes(normalizedQuery) ||
+          c.email.toLowerCase().includes(normalizedQuery) ||
+          c.phone.toLowerCase().includes(normalizedQuery)
+      )
+    : clients;
 
   const visibleOrders =
     activePartnerFilter === 'الكل'
@@ -132,6 +191,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
       brandName: csBrand.trim(),
       serviceLine: csService.trim() || 'حملة إعلانية + Strategy Note',
       timeframe: csTimeframe.trim() || 'خلال 30 يوم',
+      imageUrl: csImageUrl || undefined,
       accentHex: '#10b981',
       problem: csProblem.trim(),
       solution: csSolution.trim(),
@@ -147,6 +207,83 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
     setCsSolution('');
     setCsResult('');
     setCsStrategy('');
+    setCsImageUrl('');
+  };
+
+  const handleSelectAssetFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setUploadError(null);
+    setUploadBusy(true);
+    try {
+      const processed = await Promise.all(
+        files.map(async (file, idx) => ({
+          id: `stg-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          dataUrl: await compressImageFile(file),
+        }))
+      );
+      setStagedImages((prev) => [...prev, ...processed]);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'تعذر معالجة الصور المختارة.'
+      );
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
+  const handlePublishAssets = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (stagedImages.length === 0) {
+      setUploadError('يرجى اختيار صورة واحدة على الأقل قبل النشر.');
+      return;
+    }
+
+    const selectedClient = clients.find((c) => c.id === assetTargetClientId);
+    const targetLabel =
+      assetTargetClientId === 'all' || !selectedClient
+        ? 'جميع العملاء في البوابة'
+        : `${selectedClient.brandName} (${selectedClient.fullName})`;
+
+    const cleanTitle = assetTitle.trim();
+    const payload = stagedImages.map((img, idx) => {
+      const fallbackName = img.fileName.replace(/\.[^/.]+$/, '') || 'تصميم جديد';
+      const finalTitle = cleanTitle
+        ? stagedImages.length > 1
+          ? `${cleanTitle} (${idx + 1})`
+          : cleanTitle
+        : fallbackName;
+      return {
+        title: finalTitle,
+        notes: assetNotes.trim() || undefined,
+        imageDataUrl: img.dataUrl,
+        targetClientId: selectedClient ? selectedClient.id : 'all',
+        targetLabel,
+      };
+    });
+
+    onUploadAssets(payload);
+    setStagedImages([]);
+    setAssetTitle('');
+    setAssetNotes('');
+    setUploadError(null);
+  };
+
+  const handleSelectCaseStudyImage = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file);
+      setCsImageUrl(dataUrl);
+    } catch {
+      // Ignore invalid non-image files
+    }
   };
 
   return (
@@ -269,6 +406,201 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
           </div>
           <div className="mt-1 text-xs text-slate-400">محسوب من التفاعل الفعلي</div>
         </div>
+      </div>
+
+      {/* Registered Users Directory (Clients & Admins) */}
+      <div className="mb-8 rounded-2xl border border-slate-800 bg-[#111827] p-6">
+        <div className="mb-4 flex flex-col justify-between gap-4 border-b border-slate-800 pb-4 md:flex-row md:items-center">
+          <div>
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-indigo-400" />
+              <h3 className="text-lg font-extrabold text-white">
+                سجل المسجلين في التطبيق ({clients.length + admins.length})
+              </h3>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">
+              عرض فوري لجميع حسابات العملاء والإدارة المسجلين مع بيانات التواصل والنشاط.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-[#090d16] p-1">
+              <button
+                type="button"
+                onClick={() => setUserDirectoryTab('clients')}
+                className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                  userDirectoryTab === 'clients'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+                }`}
+              >
+                العملاء ({clients.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setUserDirectoryTab('admins')}
+                className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                  userDirectoryTab === 'admins'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+                }`}
+              >
+                حسابات الإدارة ({admins.length})
+              </button>
+            </div>
+
+            {userDirectoryTab === 'clients' && (
+              <div className="relative">
+                <Search className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="بحث بالاسم أو البراند أو الرقم..."
+                  className="w-56 rounded-xl border border-slate-700 bg-[#090d16] py-1.5 pl-3 pr-8 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {userDirectoryTab === 'clients' ? (
+          filteredClients.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-800 bg-[#090d16] px-6 py-10 text-center text-xs text-slate-400">
+              {clients.length === 0
+                ? 'لا يوجد عملاء مسجلون في التطبيق حتى الآن — سيظهر هنا كل عميل فور إنشاء حسابه.'
+                : 'لا توجد نتائج مطابقة لبحثك.'}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400">
+                    <th className="pb-3 font-bold">العميل والبراند</th>
+                    <th className="pb-3 font-bold">الهاتف والبريد</th>
+                    <th className="pb-3 font-bold">التفاعل</th>
+                    <th className="pb-3 font-bold">تاريخ التسجيل</th>
+                    <th className="pb-3 font-bold">إجراءات سريعة</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {filteredClients.map((client) => {
+                    const clientOrdersCount = orders.filter(
+                      (o) =>
+                        o.clientId === client.id ||
+                        o.phone.replace(/\s+/g, '') === client.phone.replace(/\s+/g, '')
+                    ).length;
+                    const clientMessagesCount = messages.filter(
+                      (m) => m.clientId === client.id
+                    ).length;
+                    const clientAssetsCount = uploadedAssets.filter(
+                      (a) => a.targetClientId === client.id
+                    ).length;
+
+                    return (
+                      <tr key={client.id} className="hover:bg-slate-900/50">
+                        <td className="py-3.5 pl-3">
+                          <div className="font-extrabold text-white">{client.fullName}</div>
+                          <div className="mt-0.5 text-[11px] font-bold text-indigo-300">
+                            {client.brandName}
+                          </div>
+                        </td>
+                        <td className="py-3.5 pl-3">
+                          <div
+                            dir="ltr"
+                            className="font-mono-tabular text-right font-bold text-slate-200"
+                          >
+                            {client.phone}
+                          </div>
+                          <div
+                            dir="ltr"
+                            className="font-mono-tabular mt-0.5 text-right text-[11px] text-slate-400"
+                          >
+                            {client.email}
+                          </div>
+                        </td>
+                        <td className="py-3.5 pl-3 font-mono-tabular text-[11px] text-slate-300">
+                          {clientOrdersCount} طلب · {clientMessagesCount} رسالة ·{' '}
+                          {clientAssetsCount} صورة
+                        </td>
+                        <td className="py-3.5 pl-3 font-mono-tabular text-[11px] text-slate-400">
+                          {client.createdAt}
+                        </td>
+                        <td className="py-3.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <a
+                              href={formatWhatsAppUrl(client.phone)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-600/35"
+                            >
+                              <MessageCircle className="h-3 w-3" />
+                              <span>واتساب</span>
+                            </a>
+                            <a
+                              href={`mailto:${client.email}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-800"
+                            >
+                              <Mail className="h-3 w-3" />
+                              <span>بريد</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAssetTargetClientId(client.id);
+                                document
+                                  .getElementById('admin-upload-assets-section')
+                                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600/20 px-2.5 py-1 text-[11px] font-bold text-indigo-200 hover:bg-indigo-600/35"
+                            >
+                              <ImageIcon className="h-3 w-3" />
+                              <span>رفع صورة</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {admins.map((adm) => {
+              const isCurrent = adm.email === admin.email;
+              return (
+                <div
+                  key={adm.email}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#090d16] p-4 text-xs"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                      <ShieldCheck className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <div className="font-extrabold text-white">
+                        {adm.partnerName}
+                        {isCurrent && (
+                          <span className="mr-2 rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                            الجلسة الحالية
+                          </span>
+                        )}
+                      </div>
+                      <div dir="ltr" className="font-mono-tabular mt-0.5 text-right text-[11px] text-slate-400">
+                        {adm.email}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="font-mono-tabular text-[11px] text-slate-500">
+                    {adm.createdAt}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 5-Column Kanban Board */}
@@ -565,6 +897,206 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
         )}
       </div>
 
+      {/* Upload Design Images for Clients */}
+      <div
+        id="admin-upload-assets-section"
+        className="mt-6 rounded-2xl border border-slate-800 bg-[#111827] p-6"
+      >
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <h3 className="text-lg font-extrabold text-white">
+              رفع صور وتصميمات للعملاء ({uploadedAssets.length})
+            </h3>
+            <p className="text-xs text-slate-400">
+              ارفع صور التصميمات أو الحملات الإعلانية هنا لتظهر مباشرة داخل بوابة العميل مع إمكانية المعاينة والتحميل.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-xs font-bold text-indigo-300">
+            <ImageIcon className="h-3.5 w-3.5" />
+            <span>JPG / PNG / WebP / SVG</span>
+          </span>
+        </div>
+
+        <form onSubmit={handlePublishAssets} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-200">
+                عنوان التصميم أو الحملة
+              </label>
+              <input
+                type="text"
+                value={assetTitle}
+                onChange={(e) => setAssetTitle(e.target.value)}
+                placeholder="مثال: بوستر عرض الافتتاح — المقترح الأول"
+                className="w-full rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-200">
+                العميل المستهدف بالعرض
+              </label>
+              <select
+                value={assetTargetClientId}
+                onChange={(e) => setAssetTargetClientId(e.target.value)}
+                className="w-full rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2.5 text-xs font-bold text-white outline-none focus:border-indigo-500"
+              >
+                <option value="all">جميع العملاء في البوابة (عام)</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.brandName} — {c.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-200">
+              ملاحظات للعميل حول التصميم (اختياري)
+            </label>
+            <input
+              type="text"
+              value={assetNotes}
+              onChange={(e) => setAssetNotes(e.target.value)}
+              placeholder="مثال: تم ضبط الألوان حسب هوية البراند — ننتظر رأيك واعتمادك"
+              className="w-full rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-xl border border-dashed border-slate-700 bg-[#090d16] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-xs text-slate-300">
+              <div className="font-bold text-white">اختر صورة أو أكثر من جهازك</div>
+              <div className="mt-0.5 text-slate-400">
+                يتم ضغط الصور تلقائياً للحفاظ على سرعة التحميل في متصفح العميل.
+              </div>
+            </div>
+            <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-slate-700">
+              <Upload className="h-4 w-4 text-emerald-400" />
+              <span>{uploadBusy ? 'جارٍ معالجة الصور...' : 'اختيار صور للرفع'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={uploadBusy}
+                onChange={handleSelectAssetFiles}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          {uploadError && (
+            <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-300">
+              {uploadError}
+            </p>
+          )}
+
+          {stagedImages.length > 0 && (
+            <div className="space-y-3 rounded-xl border border-slate-800 bg-[#090d16] p-4">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-emerald-400">
+                  صور جاهزة للنشر ({stagedImages.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStagedImages([])}
+                  className="text-slate-400 hover:text-rose-300"
+                >
+                  مسح المحدد
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                {stagedImages.map((img) => (
+                  <div
+                    key={img.id}
+                    className="group relative overflow-hidden rounded-xl border border-slate-700 bg-[#111827]"
+                  >
+                    <img
+                      src={img.dataUrl}
+                      alt={img.fileName}
+                      className="aspect-square w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStagedImages((prev) => prev.filter((item) => item.id !== img.id))
+                      }
+                      aria-label="إزالة الصورة"
+                      className="absolute left-1.5 top-1.5 rounded-full bg-slate-950/85 p-1 text-slate-200 hover:bg-rose-600 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>نشر الصور للعميل الآن</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </form>
+
+        {/* Published Assets List */}
+        <div className="mt-6 border-t border-slate-800 pt-5">
+          <h4 className="mb-3 text-sm font-extrabold text-white">
+            الصور المنشورة حالياً في بوابة العملاء
+          </h4>
+          {uploadedAssets.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-800 px-6 py-8 text-center text-xs text-slate-500">
+              لم يتم رفع أي صور للعملاء بعد — اختر الصور أعلاه وانشرها ليراها العميل فوراً.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {uploadedAssets.map((asset) => (
+                <div
+                  key={asset.id}
+                  className="overflow-hidden rounded-xl border border-slate-800 bg-[#090d16]"
+                >
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                    <img
+                      src={asset.imageDataUrl}
+                      alt={asset.title}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="p-3.5 text-xs">
+                    <div className="font-extrabold text-white">{asset.title}</div>
+                    <div className="mt-1 text-[11px] text-indigo-300">
+                      موجّه إلى: {asset.targetLabel}
+                    </div>
+                    {asset.notes && (
+                      <p className="mt-1.5 line-clamp-2 text-[11px] text-slate-400">
+                        {asset.notes}
+                      </p>
+                    )}
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-2.5 text-[11px] text-slate-400">
+                      <span className="font-mono-tabular">
+                        {asset.uploadedBy} · {asset.createdAt}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAsset(asset.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-bold text-rose-300 hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>حذف</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Partner Quick Quote & Strategy Note Modal */}
       {editingOrder && (
         <div
@@ -749,6 +1281,41 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
               placeholder="ملاحظة Strategy Note (اختياري)"
               className="w-full rounded-xl border border-slate-700 bg-[#090d16] px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
             />
+
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-slate-700 bg-[#090d16] px-3 py-2.5">
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                {csImageUrl ? (
+                  <img
+                    src={csImageUrl}
+                    alt="معاينة صورة المعرض"
+                    className="h-10 w-10 rounded-lg border border-slate-700 object-cover"
+                  />
+                ) : (
+                  <ImageIcon className="h-5 w-5 text-slate-400" />
+                )}
+                <span>{csImageUrl ? 'تم إرفاق صورة للمشروع' : 'إرفاق صورة للتصميم (اختياري)'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {csImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setCsImageUrl('')}
+                    className="text-[11px] font-bold text-rose-300 hover:underline"
+                  >
+                    إزالة
+                  </button>
+                )}
+                <label className="cursor-pointer rounded-lg bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700">
+                  <span>{csImageUrl ? 'تغيير الصورة' : 'رفع صورة'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleSelectCaseStudyImage}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
 
             <div className="flex justify-end pt-2">
               <button

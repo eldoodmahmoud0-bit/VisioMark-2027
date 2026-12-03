@@ -9,7 +9,7 @@ interface NavbarProps {
 }
 
 const NAV_ITEMS: { id: TabId; label: string }[] = [
-  { id: 'home', label: 'الرئيسية والفحص' },
+  { id: 'home', label: 'الرئيسية' },
   { id: 'portfolio', label: 'معرض النتائج' },
   { id: 'order', label: 'طلب وعقد' },
   { id: 'client', label: 'بوابة العميل' },
