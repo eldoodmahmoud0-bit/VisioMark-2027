@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import {
+  Barcode,
   Bell,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Download,
   Image as ImageIcon,
   LogOut,
-  Mail,
   MessageCircle,
   Plus,
   RotateCcw,
   Search,
+  Send,
   ShieldCheck,
   Trash2,
   Upload,
@@ -29,12 +32,19 @@ import {
   requestBrowserNotificationPermission,
 } from '../utils/notifications';
 import {
+  buildDesignFinishedWhatsAppMessage,
+  encodeCode39Segments,
+  formatWhatsAppUrl,
+  normalizeClientQueue,
+} from '../utils/queueBarcode';
+import {
   AdminAccount,
   AdminNotification,
   CaseStudy,
   ClientAccount,
   ClientMessage,
   ClientSurvey,
+  DesignDeliveryReceipt,
   FunnelCounters,
   KanbanStage,
   OrderProject,
@@ -68,6 +78,13 @@ interface AdminSectionProps {
     assets: Omit<UploadedDesignAsset, 'id' | 'uploadedBy' | 'createdAt'>[]
   ) => void;
   onDeleteAsset: (assetId: string) => void;
+  deliveryReceipts: DesignDeliveryReceipt[];
+  onDeliverDesignToClient: (params: {
+    client: ClientAccount;
+    designTitle: string;
+    imageDataUrl?: string;
+    notes?: string;
+  }) => void;
   notifications: AdminNotification[];
   soundEnabled: boolean;
   onToggleSound: () => void;
@@ -104,6 +121,8 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   uploadedAssets,
   onUploadAssets,
   onDeleteAsset,
+  deliveryReceipts,
+  onDeliverDesignToClient,
   notifications,
   soundEnabled,
   onToggleSound,
@@ -137,15 +156,33 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   const [assetTitle, setAssetTitle] = useState('');
   const [assetTargetClientId, setAssetTargetClientId] = useState<string>('all');
   const [assetNotes, setAssetNotes] = useState('');
+  const [sendToClientNumberOnPublish, setSendToClientNumberOnPublish] =
+    useState(true);
   const [stagedImages, setStagedImages] = useState<
     { id: string; fileName: string; dataUrl: string }[]
   >([]);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [recentDeliveryPrompt, setRecentDeliveryPrompt] = useState<{
+    client: ClientAccount;
+    queueLabel: string;
+    barcodeCode: string;
+    designTitle: string;
+    notes?: string;
+    imageDataUrl?: string;
+  } | null>(null);
 
   const [confirmReset, setConfirmReset] = useState(false);
   const [userDirectoryTab, setUserDirectoryTab] = useState<'clients' | 'admins'>('clients');
   const [userSearch, setUserSearch] = useState('');
+  const [barcodeScanInput, setBarcodeScanInput] = useState('');
+  const [deliverModalClient, setDeliverModalClient] =
+    useState<ClientAccount | null>(null);
+  const [deliverTitle, setDeliverTitle] = useState('');
+  const [deliverNotes, setDeliverNotes] = useState('');
+  const [deliverImageDataUrl, setDeliverImageDataUrl] = useState('');
+  const [deliverSentSuccess, setDeliverSentSuccess] = useState(false);
+
   const [browserNotifPerm, setBrowserNotifPerm] = useState(
     getBrowserNotificationStatus
   );
@@ -161,24 +198,77 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
     }
   };
 
-  const formatWhatsAppUrl = (phone: string): string => {
-    const digits = phone.replace(/[^\d]/g, '');
-    if (!digits) return '#';
-    if (digits.startsWith('0')) return `https://wa.me/2${digits}`;
-    if (digits.startsWith('20')) return `https://wa.me/${digits}`;
-    return `https://wa.me/${digits}`;
-  };
+  const enrichedClients = clients
+    .map((c, idx) => ({
+      client: c,
+      queue: normalizeClientQueue(c, clients.length - idx),
+    }))
+    .sort((a, b) => a.queue.queueNumber - b.queue.queueNumber);
 
   const normalizedQuery = userSearch.trim().toLowerCase();
   const filteredClients = normalizedQuery
-    ? clients.filter(
-        (c) =>
+    ? enrichedClients.filter(
+        ({ client: c, queue }) =>
           c.fullName.toLowerCase().includes(normalizedQuery) ||
           c.brandName.toLowerCase().includes(normalizedQuery) ||
           c.email.toLowerCase().includes(normalizedQuery) ||
-          c.phone.toLowerCase().includes(normalizedQuery)
+          c.phone.toLowerCase().includes(normalizedQuery) ||
+          queue.queueLabel.toLowerCase().includes(normalizedQuery) ||
+          queue.barcodeCode.toLowerCase().includes(normalizedQuery)
       )
-    : clients;
+    : enrichedClients;
+
+  const normalizedScan = barcodeScanInput.trim().toLowerCase();
+  const queueClientsFiltered = normalizedScan
+    ? enrichedClients.filter(
+        ({ client: c, queue }) =>
+          queue.barcodeCode.toLowerCase().includes(normalizedScan) ||
+          queue.queueLabel.toLowerCase().includes(normalizedScan) ||
+          String(queue.queueNumber) === normalizedScan ||
+          c.phone.replace(/\s+/g, '').includes(normalizedScan.replace(/\s+/g, '')) ||
+          c.fullName.toLowerCase().includes(normalizedScan) ||
+          c.brandName.toLowerCase().includes(normalizedScan)
+      )
+    : enrichedClients;
+
+  const openDeliverModalForClient = (client: ClientAccount) => {
+    setDeliverModalClient(client);
+    setDeliverTitle(`التصميم النهائي — ${client.brandName}`);
+    setDeliverNotes('تم الانتهاء من التصميم واعتماد الجودة — جاهز للاستخدام.');
+    const latestAssetForClient = uploadedAssets.find(
+      (a) => a.targetClientId === client.id
+    );
+    setDeliverImageDataUrl(latestAssetForClient?.imageDataUrl || '');
+    setDeliverSentSuccess(false);
+  };
+
+  const handleSelectQuickDeliverImage = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file);
+      setDeliverImageDataUrl(dataUrl);
+    } catch {
+      // Ignore invalid image
+    }
+  };
+
+  const handleConfirmDeliverToClient = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deliverModalClient) return;
+    const cleanTitle =
+      deliverTitle.trim() || `التصميم النهائي — ${deliverModalClient.brandName}`;
+    onDeliverDesignToClient({
+      client: deliverModalClient,
+      designTitle: cleanTitle,
+      imageDataUrl: deliverImageDataUrl || undefined,
+      notes: deliverNotes.trim() || undefined,
+    });
+    setDeliverSentSuccess(true);
+  };
 
   const visibleOrders =
     activePartnerFilter === 'الكل'
@@ -291,6 +381,12 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
         : `${selectedClient.brandName} (${selectedClient.fullName})`;
 
     const cleanTitle = assetTitle.trim();
+    const isDirectFinish = Boolean(selectedClient && sendToClientNumberOnPublish);
+    const nowTime = new Date().toLocaleString('ar-EG', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+
     const payload = stagedImages.map((img, idx) => {
       const fallbackName = img.fileName.replace(/\.[^/.]+$/, '') || 'تصميم جديد';
       const finalTitle = cleanTitle
@@ -304,10 +400,34 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
         imageDataUrl: img.dataUrl,
         targetClientId: selectedClient ? selectedClient.id : 'all',
         targetLabel,
+        isFinishedDelivery: isDirectFinish,
+        deliveredToPhone: isDirectFinish ? selectedClient?.phone : undefined,
+        deliveredAt: isDirectFinish ? nowTime : undefined,
       };
     });
 
     onUploadAssets(payload);
+
+    if (selectedClient && sendToClientNumberOnPublish) {
+      const q = normalizeClientQueue(selectedClient, 1);
+      onDeliverDesignToClient({
+        client: selectedClient,
+        designTitle: payload[0]?.title || 'التصميم النهائي',
+        imageDataUrl: payload[0]?.imageDataUrl,
+        notes: assetNotes.trim() || undefined,
+      });
+      setRecentDeliveryPrompt({
+        client: selectedClient,
+        queueLabel: q.queueLabel,
+        barcodeCode: q.barcodeCode,
+        designTitle: payload[0]?.title || 'التصميم النهائي',
+        notes: assetNotes.trim() || undefined,
+        imageDataUrl: payload[0]?.imageDataUrl,
+      });
+    } else {
+      setRecentDeliveryPrompt(null);
+    }
+
     setStagedImages([]);
     setAssetTitle('');
     setAssetNotes('');
@@ -670,6 +790,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400">
+                    <th className="pb-3 font-bold">الانتظار والباركود</th>
                     <th className="pb-3 font-bold">العميل والبراند</th>
                     <th className="pb-3 font-bold">الهاتف والبريد</th>
                     <th className="pb-3 font-bold">التفاعل</th>
@@ -678,7 +799,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
-                  {filteredClients.map((client) => {
+                  {filteredClients.map(({ client, queue }) => {
                     const clientOrdersCount = orders.filter(
                       (o) =>
                         o.clientId === client.id ||
@@ -693,6 +814,14 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
 
                     return (
                       <tr key={client.id} className="hover:bg-slate-900/50">
+                        <td className="py-3.5 pl-3">
+                          <div className="font-mono-tabular text-sm font-black text-emerald-400">
+                            {queue.queueLabel}
+                          </div>
+                          <div className="font-mono-tabular text-[11px] text-indigo-300">
+                            {queue.barcodeCode}
+                          </div>
+                        </td>
                         <td className="py-3.5 pl-3">
                           <div className="font-extrabold text-white">{client.fullName}</div>
                           <div className="mt-0.5 text-[11px] font-bold text-indigo-300">
@@ -722,6 +851,14 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
                         </td>
                         <td className="py-3.5">
                           <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openDeliverModalForClient(client)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+                            >
+                              <Send className="h-3 w-3" />
+                              <span>خلص وأرسل للرقم</span>
+                            </button>
                             <a
                               href={formatWhatsAppUrl(client.phone)}
                               target="_blank"
@@ -730,13 +867,6 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
                             >
                               <MessageCircle className="h-3 w-3" />
                               <span>واتساب</span>
-                            </a>
-                            <a
-                              href={`mailto:${client.email}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-800"
-                            >
-                              <Mail className="h-3 w-3" />
-                              <span>بريد</span>
                             </a>
                             <button
                               type="button"
@@ -789,6 +919,146 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
                   </div>
                   <div className="font-mono-tabular text-[11px] text-slate-500">
                     {adm.createdAt}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Queue & Barcode Scanner + Instant Send to Client Phone */}
+      <div className="mb-8 rounded-2xl border border-slate-800 bg-[#111827] p-6">
+        <div className="mb-5 flex flex-col justify-between gap-4 border-b border-slate-800 pb-4 lg:flex-row lg:items-center">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+              <Barcode className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-extrabold text-white">
+                طابور الانتظار والباركود — إرسال التصميم عند الانتهاء
+              </h3>
+              <p className="text-xs text-slate-400">
+                امسح باركود العميل أو ابحث برقم الانتظار لإتمام التصميم وإرساله مباشرة على رقم العميل المسجل.
+              </p>
+            </div>
+          </div>
+
+          <div className="relative w-full lg:w-80">
+            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-400" />
+            <input
+              type="text"
+              value={barcodeScanInput}
+              onChange={(e) => setBarcodeScanInput(e.target.value)}
+              placeholder="امسح الباركود أو اكتب #001 أو رقم الهاتف..."
+              className="w-full rounded-xl border border-emerald-500/40 bg-[#090d16] py-2 pl-3 pr-9 text-xs font-bold text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+            />
+          </div>
+        </div>
+
+        {queueClientsFiltered.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-800 bg-[#090d16] px-6 py-8 text-center text-xs text-slate-400">
+            {clients.length === 0
+              ? 'لا يوجد عملاء في قائمة الانتظار حالياً — كل عميل يسجل في التطبيق يحصل تلقائياً على رقم انتظار وباركود.'
+              : 'لا يوجد عميل مطابق لكود الباركود أو رقم الانتظار المدخل.'}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {queueClientsFiltered.map(({ client, queue }) => {
+              const latestReceipt = deliveryReceipts.find(
+                (d) =>
+                  d.clientId === client.id ||
+                  d.phone.replace(/\s+/g, '') === client.phone.replace(/\s+/g, '')
+              );
+              const { segments, totalWidth } = encodeCode39Segments(
+                queue.barcodeCode
+              );
+              return (
+                <div
+                  key={client.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#090d16] p-4 text-xs"
+                >
+                  <div>
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="font-mono-tabular text-2xl font-black text-emerald-400">
+                        {queue.queueLabel}
+                      </span>
+                      <span
+                        className={`text-[11px] font-bold ${
+                          latestReceipt ? 'text-emerald-300' : 'text-amber-300'
+                        }`}
+                      >
+                        {latestReceipt
+                          ? `تم التسليم · ${latestReceipt.sentAt}`
+                          : 'في الانتظار / قيد العمل'}
+                      </span>
+                    </div>
+
+                    <div className="text-sm font-extrabold text-white">
+                      {client.brandName}
+                    </div>
+                    <div className="mt-0.5 text-slate-300">
+                      {client.fullName} ·{' '}
+                      <span dir="ltr" className="font-mono-tabular font-bold">
+                        {client.phone}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 rounded-lg bg-white px-3 py-2 text-center">
+                      <svg
+                        viewBox={`0 0 ${totalWidth} 44`}
+                        className="mx-auto h-9 w-full"
+                        aria-hidden="true"
+                      >
+                        <rect
+                          x="0"
+                          y="0"
+                          width={totalWidth}
+                          height="44"
+                          fill="#ffffff"
+                        />
+                        {segments.map((seg, idx) => (
+                          <rect
+                            key={idx}
+                            x={seg.x}
+                            y="3"
+                            width={seg.width}
+                            height="38"
+                            fill="#090d16"
+                          />
+                        ))}
+                      </svg>
+                      <div
+                        dir="ltr"
+                        className="font-mono-tabular mt-0.5 text-[11px] font-black tracking-widest text-slate-950"
+                      >
+                        {queue.barcodeCode}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => openDeliverModalForClient(client)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-emerald-500"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>انتهى؟ أرسل للرقم</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAssetTargetClientId(client.id);
+                        setSendToClientNumberOnPublish(true);
+                        document
+                          .getElementById('admin-upload-assets-section')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="whitespace-nowrap rounded-lg border border-slate-700 px-3 py-2 font-bold text-slate-200 hover:bg-slate-800"
+                    >
+                      رفع ملف
+                    </button>
                   </div>
                 </div>
               );
@@ -1128,7 +1398,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
 
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-200">
-                العميل المستهدف بالعرض
+                العميل المستهدف بالعرض (برقم الانتظار والباركود)
               </label>
               <select
                 value={assetTargetClientId}
@@ -1136,14 +1406,39 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
                 className="w-full rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2.5 text-xs font-bold text-white outline-none focus:border-indigo-500"
               >
                 <option value="all">جميع العملاء في البوابة (عام)</option>
-                {clients.map((c) => (
+                {enrichedClients.map(({ client: c, queue }) => (
                   <option key={c.id} value={c.id}>
-                    {c.brandName} — {c.fullName}
+                    {queue.queueLabel} ({queue.barcodeCode}) — {c.brandName} — {c.phone}
                   </option>
                 ))}
               </select>
             </div>
           </div>
+
+          {assetTargetClientId !== 'all' &&
+            (() => {
+              const target = enrichedClients.find(
+                ({ client }) => client.id === assetTargetClientId
+              );
+              if (!target) return null;
+              return (
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={sendToClientNumberOnPublish}
+                      onChange={(e) =>
+                        setSendToClientNumberOnPublish(e.target.checked)
+                      }
+                      className="h-4 w-4 accent-emerald-500"
+                    />
+                    <span className="font-bold text-emerald-200">
+                      اعتبار التصميم منتهياً وإرساله لرقم العميل ({target.client.phone}) بكود {target.queue.queueLabel} / {target.queue.barcodeCode}
+                    </span>
+                  </div>
+                </label>
+              );
+            })()}
 
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-200">
@@ -1235,6 +1530,57 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
             </div>
           )}
         </form>
+
+        {recentDeliveryPrompt && (
+          <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-emerald-500/45 bg-emerald-500/10 p-4 text-xs sm:flex-row sm:items-center">
+            <div>
+              <div className="font-extrabold text-emerald-300">
+                تم تجهيز التصميم في بوابة العميل ({recentDeliveryPrompt.queueLabel} · {recentDeliveryPrompt.barcodeCode})
+              </div>
+              <p className="mt-0.5 text-slate-200">
+                أرسل إشعار انتهاء التصميم مباشرة إلى رقم واتساب العميل ({recentDeliveryPrompt.client.phone}):
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={formatWhatsAppUrl(
+                  recentDeliveryPrompt.client.phone,
+                  buildDesignFinishedWhatsAppMessage({
+                    clientName: recentDeliveryPrompt.client.fullName,
+                    brandName: recentDeliveryPrompt.client.brandName,
+                    queueLabel: recentDeliveryPrompt.queueLabel,
+                    barcodeCode: recentDeliveryPrompt.barcodeCode,
+                    designTitle: recentDeliveryPrompt.designTitle,
+                    notes: recentDeliveryPrompt.notes,
+                  })
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-500"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>إرسال على واتساب الرقم الآن</span>
+              </a>
+              {recentDeliveryPrompt.imageDataUrl && (
+                <a
+                  href={recentDeliveryPrompt.imageDataUrl}
+                  download={`${recentDeliveryPrompt.designTitle.replace(/\s+/g, '_')}.jpg`}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2 font-bold text-white hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>تحميل الصورة لإرفاقها</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setRecentDeliveryPrompt(null)}
+                className="rounded-lg px-2 py-1 text-slate-400 hover:text-white"
+              >
+                إغلاق
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Published Assets List */}
         <div className="mt-6 border-t border-slate-800 pt-5">
@@ -1718,6 +2064,162 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
           </form>
         </div>
       )}
+
+      {/* Deliver Finished Design to Client Number Modal */}
+      {deliverModalClient &&
+        (() => {
+          const targetQueue = normalizeClientQueue(deliverModalClient, 1);
+          const waDeliveryUrl = formatWhatsAppUrl(
+            deliverModalClient.phone,
+            buildDesignFinishedWhatsAppMessage({
+              clientName: deliverModalClient.fullName,
+              brandName: deliverModalClient.brandName,
+              queueLabel: targetQueue.queueLabel,
+              barcodeCode: targetQueue.barcodeCode,
+              designTitle:
+                deliverTitle.trim() ||
+                `التصميم النهائي — ${deliverModalClient.brandName}`,
+              notes: deliverNotes.trim() || undefined,
+            })
+          );
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+              onClick={() => setDeliverModalClient(null)}
+            >
+              <form
+                onSubmit={handleConfirmDeliverToClient}
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-700 bg-[#111827] p-6 shadow-2xl space-y-4 text-xs"
+              >
+                <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                  <div>
+                    <p className="font-mono-tabular font-bold text-emerald-400">
+                      رقم الانتظار: {targetQueue.queueLabel} · باركود: {targetQueue.barcodeCode}
+                    </p>
+                    <h4 className="mt-1 text-lg font-black text-white">
+                      إرسال التصميم عند الانتهاء إلى رقم العميل
+                    </h4>
+                    <p className="mt-0.5 text-slate-400">
+                      {deliverModalClient.fullName} — {deliverModalClient.brandName} (
+                      <span dir="ltr" className="font-mono-tabular text-slate-200">
+                        {deliverModalClient.phone}
+                      </span>
+                      )
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDeliverModalClient(null)}
+                    className="rounded-lg border border-slate-700 px-3 py-1 font-bold text-slate-300 hover:bg-slate-800"
+                  >
+                    إغلاق
+                  </button>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-slate-200">
+                    اسم التصميم النهائي
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={deliverTitle}
+                    onChange={(e) => setDeliverTitle(e.target.value)}
+                    className="w-full rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2.5 text-white outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-slate-200">
+                    رسالة أو ملاحظات التسليم (اختياري)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={deliverNotes}
+                    onChange={(e) => setDeliverNotes(e.target.value)}
+                    className="w-full rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2.5 text-white outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-slate-700 bg-[#090d16] px-3.5 py-3">
+                  <div className="flex items-center gap-2.5">
+                    {deliverImageDataUrl ? (
+                      <img
+                        src={deliverImageDataUrl}
+                        alt="معاينة التصميم النهائي"
+                        className="h-12 w-12 rounded-lg border border-slate-700 object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="h-6 w-6 text-slate-400" />
+                    )}
+                    <div>
+                      <div className="font-bold text-white">
+                        {deliverImageDataUrl
+                          ? 'تم إرفاق صورة التصميم النهائي'
+                          : 'إرفاق صورة التصميم النهائي'}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        تظهر فوراً في بوابة العميل ويمكنك تحميلها لإرفاقها في واتساب.
+                      </div>
+                    </div>
+                  </div>
+                  <label className="cursor-pointer whitespace-nowrap rounded-lg bg-slate-800 px-3 py-1.5 font-bold text-white hover:bg-slate-700">
+                    <span>{deliverImageDataUrl ? 'تغيير' : 'اختر صورة'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleSelectQuickDeliverImage}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {!deliverSentSuccess ? (
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 font-bold text-white hover:bg-emerald-500"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>تأكيد انتهاء التصميم وإرساله للعميل</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-emerald-500/45 bg-emerald-500/10 p-4">
+                    <div className="font-extrabold text-emerald-300">
+                      تم حفظ التسليم وإرسال إشعار لبوابة العميل برقم {targetQueue.queueLabel}!
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={waDeliveryUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-500"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        <span>إرسال الآن على واتساب ({deliverModalClient.phone})</span>
+                      </a>
+                      {deliverImageDataUrl && (
+                        <a
+                          href={deliverImageDataUrl}
+                          download={`${deliverTitle.replace(/\s+/g, '_')}.jpg`}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-[#090d16] px-3.5 py-2.5 font-bold text-white hover:bg-slate-800"
+                        >
+                          <Download className="h-4 w-4" />
+                          <span>تحميل الصورة</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </form>
+            </div>
+          );
+        })()}
     </section>
   );
 };

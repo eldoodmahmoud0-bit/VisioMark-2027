@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { Lock, UserPlus, LogIn, ShieldCheck } from 'lucide-react';
 import { AdminAccount, ClientAccount, PartnerName } from '../types/visiomark';
 import { hashSecret } from '../utils/authCrypto';
+import {
+  buildBarcodeCode,
+  formatQueueLabel,
+  getNextQueueNumber,
+} from '../utils/queueBarcode';
 
 interface AuthGateSectionProps {
   initialPortalType: 'client' | 'admin';
@@ -87,6 +92,7 @@ export const AuthGateSection: React.FC<AuthGateSectionProps> = ({
     setIsSubmitting(true);
     try {
       const passwordHash = await hashSecret(clientPassword);
+      const nextQueue = getNextQueueNumber(clients);
       const newClient: ClientAccount = {
         id: `cli-${Date.now()}`,
         fullName: fullName.trim(),
@@ -95,6 +101,9 @@ export const AuthGateSection: React.FC<AuthGateSectionProps> = ({
         email: normalizedEmail,
         passwordHash,
         createdAt: new Date().toISOString().slice(0, 10),
+        queueNumber: nextQueue,
+        queueLabel: formatQueueLabel(nextQueue),
+        barcodeCode: buildBarcodeCode(nextQueue, phone.trim()),
       };
       onRegisterClient(newClient);
     } finally {

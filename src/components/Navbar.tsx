@@ -13,6 +13,7 @@ const NAV_ITEMS: { id: TabId; label: string }[] = [
   { id: 'home', label: 'الرئيسية' },
   { id: 'portfolio', label: 'معرض النتائج' },
   { id: 'interior', label: 'تنسيق الديكور' },
+  { id: 'apps', label: 'تصميم الأبلكيشن' },
   { id: 'order', label: 'طلب وعقد' },
   { id: 'survey', label: 'استبيان العميل' },
   { id: 'client', label: 'بوابة العميل' },
@@ -35,7 +36,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-8 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:gap-6">
         <button
           type="button"
           onClick={() => onSelectTab('home')}
@@ -53,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <nav
           aria-label="التنقل الرئيسي"
-          className="hidden items-center gap-4 lg:gap-5 md:flex"
+          className="hidden items-center gap-3 md:flex lg:gap-4"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
@@ -66,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border-b-2 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border-b-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:text-sm ${
                   isActive
                     ? 'border-indigo-400 text-white'
                     : 'border-transparent text-slate-400 hover:text-slate-100'

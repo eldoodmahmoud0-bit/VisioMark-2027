@@ -3,6 +3,7 @@ export type TabId =
   | 'home'
   | 'portfolio'
   | 'interior'
+  | 'apps'
   | 'order'
   | 'survey'
   | 'client'
@@ -41,6 +42,9 @@ export interface ClientAccount {
   email: string;
   passwordHash: string;
   createdAt: string;
+  queueNumber?: number;
+  queueLabel?: string;
+  barcodeCode?: string;
 }
 
 export interface AdminAccount {
@@ -93,6 +97,9 @@ export interface OrderProject {
   id: string;
   clientId?: string;
   trackingCode: string;
+  queueNumber?: number;
+  queueLabel?: string;
+  barcodeCode?: string;
   clientName: string;
   brandName: string;
   phone: string;
@@ -156,6 +163,24 @@ export interface UploadedDesignAsset {
   targetLabel: string;
   uploadedBy: PartnerName;
   createdAt: string;
+  isFinishedDelivery?: boolean;
+  deliveredToPhone?: string;
+  deliveredAt?: string;
+}
+
+export interface DesignDeliveryReceipt {
+  id: string;
+  clientId: string;
+  clientName: string;
+  brandName: string;
+  phone: string;
+  queueLabel: string;
+  barcodeCode: string;
+  designTitle: string;
+  imageDataUrl?: string;
+  notes?: string;
+  sentBy: PartnerName;
+  sentAt: string;
 }
 
 export interface AdminNotification {

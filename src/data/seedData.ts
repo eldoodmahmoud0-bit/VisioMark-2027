@@ -18,6 +18,7 @@ export const SERVICE_OPTIONS = [
   'بناء هوية بصرية كاملة + ملف Brand DNA',
   'تصميم صفحة هبوط وإعلانات تحويل مباشر (Conversion)',
   'التصميم الداخلي الاستراتيجي ونقطة التحويل (تنسيق الديكور)',
+  'تصميم وتطوير الأبلكيشن وتجربة المستخدم (UI/UX & App Design)',
 ];
 
 // Zeroed initial state — no pre-seeded clients, profits, or fake metrics

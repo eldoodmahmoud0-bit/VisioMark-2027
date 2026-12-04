@@ -18,10 +18,13 @@ import {
 } from 'lucide-react';
 import { KANBAN_COLUMNS } from '../data/seedData';
 import { COMPANY_CONTACT } from '../data/contactInfo';
+import { BarcodeTicketCard } from './BarcodeTicketCard';
+import { normalizeClientQueue } from '../utils/queueBarcode';
 import {
   AdminAccount,
   ClientAccount,
   ClientMessage,
+  DesignDeliveryReceipt,
   OrderProject,
   UploadedDesignAsset,
 } from '../types/visiomark';
@@ -32,6 +35,7 @@ interface ClientPortalSectionProps {
   orders: OrderProject[];
   messages: ClientMessage[];
   uploadedAssets: UploadedDesignAsset[];
+  deliveryReceipts: DesignDeliveryReceipt[];
   selectedOrderId: string;
   onSelectOrderId: (id: string) => void;
   onClientDecision: (
@@ -61,6 +65,7 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
   orders,
   messages,
   uploadedAssets,
+  deliveryReceipts,
   selectedOrderId,
   onSelectOrderId,
   onClientDecision,
@@ -75,6 +80,8 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
   const [revisionNote, setRevisionNote] = useState('');
   const [previewAsset, setPreviewAsset] = useState<UploadedDesignAsset | null>(null);
 
+  const queueInfo = normalizeClientQueue(client, 1);
+
   const myOrders = orders.filter(
     (o) =>
       o.clientId === client.id ||
@@ -86,6 +93,31 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
   const visibleAssets = uploadedAssets.filter(
     (a) => a.targetClientId === 'all' || a.targetClientId === client.id
   );
+
+  const myDeliveries = deliveryReceipts.filter(
+    (d) =>
+      d.clientId === client.id ||
+      d.phone.replace(/\s+/g, '') === client.phone.replace(/\s+/g, '')
+  );
+
+  const hasDeliveredOrder = myOrders.some((o) => o.stage === 'delivered');
+  const hasInProgressOrder = myOrders.some(
+    (o) => o.stage === 'strategy' || o.stage === 'design' || o.stage === 'review'
+  );
+
+  const queueStatusTone: 'waiting' | 'in_progress' | 'delivered' =
+    myDeliveries.length > 0 || hasDeliveredOrder
+      ? 'delivered'
+      : hasInProgressOrder
+        ? 'in_progress'
+        : 'waiting';
+
+  const queueStatusText =
+    queueStatusTone === 'delivered'
+      ? `التصميم جاهز وتم الإرسال إلى ${client.phone}`
+      : queueStatusTone === 'in_progress'
+        ? 'جاري العمل على تصميمك الآن'
+        : `في قائمة الانتظار (${queueInfo.queueLabel})`;
 
   const activeOrder =
     myOrders.find((o) => o.id === selectedOrderId) || myOrders[0] || null;
@@ -165,6 +197,49 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
             <span>تسجيل الخروج</span>
           </button>
         </div>
+      </div>
+
+      {/* Client Finished Design Notification Banner */}
+      {myDeliveries.length > 0 && (
+        <div className="mb-6 rounded-2xl border border-emerald-500/45 bg-emerald-500/10 p-5">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <p className="font-mono-tabular text-xs font-bold text-emerald-300">
+                إشعار تسليم من الإدارة · رقم الانتظار {queueInfo.queueLabel} · باركود {queueInfo.barcodeCode}
+              </p>
+              <h3 className="mt-1 text-lg font-black text-white">
+                تصميمك خلص وأصبح جاهزاً على رقمك ({client.phone})
+              </h3>
+              <p className="mt-1 text-xs text-slate-200">
+                آخر تسليم: <strong className="text-emerald-300">{myDeliveries[0].designTitle}</strong> بواسطة {myDeliveries[0].sentBy} ({myDeliveries[0].sentAt})
+              </p>
+            </div>
+            {myDeliveries[0].imageDataUrl && (
+              <a
+                href={myDeliveries[0].imageDataUrl}
+                download={`${myDeliveries[0].designTitle.replace(/\s+/g, '_')}.jpg`}
+                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
+              >
+                <Download className="h-4 w-4" />
+                <span>تحميل التصميم النهائي</span>
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Client Queue Number & Scannable Barcode Ticket */}
+      <div className="mb-8">
+        <BarcodeTicketCard
+          clientName={client.fullName}
+          brandName={client.brandName}
+          phone={client.phone}
+          queueLabel={queueInfo.queueLabel}
+          barcodeCode={queueInfo.barcodeCode}
+          statusText={queueStatusText}
+          statusTone={queueStatusTone}
+          onNotify={onShowToast}
+        />
       </div>
 
       {/* Welcoming Company Overview Card */}
@@ -264,9 +339,11 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
                   <div>
                     <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-slate-400">
                       <span className="font-bold text-emerald-400">
-                        {asset.targetClientId === client.id
-                          ? 'مخصص لبراندك'
-                          : 'إصدار عام للعملاء'}
+                        {asset.isFinishedDelivery
+                          ? `مُسلّم نهائياً على ${asset.deliveredToPhone || client.phone}`
+                          : asset.targetClientId === client.id
+                            ? 'مخصص لبراندك'
+                            : 'إصدار عام للعملاء'}
                       </span>
                       <span className="font-mono-tabular">
                         {asset.uploadedBy} · {asset.createdAt}

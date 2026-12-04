@@ -5,6 +5,7 @@ import { HomeSection } from './components/HomeSection';
 import { PortfolioSection } from './components/PortfolioSection';
 import { OrderSection } from './components/OrderSection';
 import { InteriorDesignSection } from './components/InteriorDesignSection';
+import { AppDesignSection } from './components/AppDesignSection';
 import { ClientSurveySection } from './components/ClientSurveySection';
 import { ClientPortalSection } from './components/ClientPortalSection';
 import { AdminSection } from './components/AdminSection';
@@ -20,6 +21,7 @@ import {
   playNotificationChime,
   showBrowserNotification,
 } from './utils/notifications';
+import { normalizeClientQueue } from './utils/queueBarcode';
 import {
   AdminAccount,
   AdminNotification,
@@ -28,6 +30,7 @@ import {
   ClientAccount,
   ClientMessage,
   ClientSurvey,
+  DesignDeliveryReceipt,
   FunnelCounters,
   KanbanStage,
   OrderProject,
@@ -46,6 +49,7 @@ const KEY_ADMINS = 'visiomark_admins_clean_v1';
 const KEY_SESSION = 'visiomark_session_clean_v1';
 const KEY_MESSAGES = 'visiomark_messages_clean_v1';
 const KEY_ASSETS = 'visiomark_assets_clean_v1';
+const KEY_DELIVERIES = 'visiomark_deliveries_clean_v1';
 const KEY_NOTIFICATIONS = 'visiomark_notifications_clean_v1';
 const KEY_ADMIN_SOUND = 'visiomark_admin_sound_clean_v1';
 const KEY_SURVEYS = 'visiomark_surveys_clean_v1';
@@ -71,9 +75,13 @@ export default function App() {
   const [caseStudies, setCaseStudies] = useState<CaseStudy[]>(() =>
     loadJson<CaseStudy[]>(KEY_CASES, INITIAL_CASE_STUDIES)
   );
-  const [clients, setClients] = useState<ClientAccount[]>(() =>
-    loadJson<ClientAccount[]>(KEY_CLIENTS, [])
-  );
+  const [clients, setClients] = useState<ClientAccount[]>(() => {
+    const raw = loadJson<ClientAccount[]>(KEY_CLIENTS, []);
+    return raw.map((c, idx) => ({
+      ...c,
+      ...normalizeClientQueue(c, raw.length - idx),
+    }));
+  });
   const [admins, setAdmins] = useState<AdminAccount[]>(() =>
     loadJson<AdminAccount[]>(KEY_ADMINS, [])
   );
@@ -82,6 +90,9 @@ export default function App() {
   );
   const [uploadedAssets, setUploadedAssets] = useState<UploadedDesignAsset[]>(() =>
     loadJson<UploadedDesignAsset[]>(KEY_ASSETS, [])
+  );
+  const [deliveryReceipts, setDeliveryReceipts] = useState<DesignDeliveryReceipt[]>(
+    () => loadJson<DesignDeliveryReceipt[]>(KEY_DELIVERIES, [])
   );
   const [notifications, setNotifications] = useState<AdminNotification[]>(() =>
     loadJson<AdminNotification[]>(KEY_NOTIFICATIONS, [])
@@ -206,13 +217,21 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(KEY_DELIVERIES, JSON.stringify(deliveryReceipts));
+    } catch {
+      // Ignore
+    }
+  }, [deliveryReceipts]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(KEY_SURVEYS, JSON.stringify(surveys));
     } catch {
       // Ignore
     }
   }, [surveys]);
 
-  // Real-time cross-tab synchronization for client registrations & notifications
+  // Real-time cross-tab synchronization for client registrations, deliveries & notifications
   useEffect(() => {
     const triggerIncomingAdminAlert = (incomingNotif?: AdminNotification) => {
       if (session.role !== 'admin') return;
@@ -227,7 +246,13 @@ export default function App() {
 
     const handleStorage = (e: StorageEvent) => {
       if (e.key === KEY_CLIENTS) {
-        setClients(loadJson<ClientAccount[]>(KEY_CLIENTS, []));
+        const raw = loadJson<ClientAccount[]>(KEY_CLIENTS, []);
+        setClients(
+          raw.map((c, idx) => ({
+            ...c,
+            ...normalizeClientQueue(c, raw.length - idx),
+          }))
+        );
       }
       if (e.key === KEY_NOTIFICATIONS) {
         const latest = loadJson<AdminNotification[]>(KEY_NOTIFICATIONS, []);
@@ -241,6 +266,14 @@ export default function App() {
       }
       if (e.key === KEY_MESSAGES) {
         setMessages(loadJson<ClientMessage[]>(KEY_MESSAGES, []));
+      }
+      if (e.key === KEY_ASSETS) {
+        setUploadedAssets(loadJson<UploadedDesignAsset[]>(KEY_ASSETS, []));
+      }
+      if (e.key === KEY_DELIVERIES) {
+        setDeliveryReceipts(
+          loadJson<DesignDeliveryReceipt[]>(KEY_DELIVERIES, [])
+        );
       }
       if (e.key === KEY_SURVEYS) {
         setSurveys(loadJson<ClientSurvey[]>(KEY_SURVEYS, []));
@@ -260,6 +293,26 @@ export default function App() {
           setNotifications(latest);
           triggerIncomingAdminAlert(event.data.notification as AdminNotification);
         }
+        if (event.data?.type === 'design_delivered') {
+          const receipt = event.data.receipt as DesignDeliveryReceipt;
+          setDeliveryReceipts(
+            loadJson<DesignDeliveryReceipt[]>(KEY_DELIVERIES, [])
+          );
+          setUploadedAssets(loadJson<UploadedDesignAsset[]>(KEY_ASSETS, []));
+          if (
+            session.role === 'client' &&
+            session.clientId === receipt?.clientId
+          ) {
+            playNotificationChime();
+            setToastMsg(
+              `تصميمك خلص! تم إرسال "${receipt.designTitle}" إلى رقمك (${receipt.phone}).`
+            );
+            showBrowserNotification(
+              `تصميمك جاهز — VisioMark (${receipt.queueLabel})`,
+              `تم إرسال "${receipt.designTitle}" على رقمك ${receipt.phone}`
+            );
+          }
+        }
       };
     }
 
@@ -267,7 +320,7 @@ export default function App() {
       window.removeEventListener('storage', handleStorage);
       channel?.close();
     };
-  }, [session.role, soundEnabled]);
+  }, [session, soundEnabled]);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -314,10 +367,23 @@ export default function App() {
   ) => {
     const nextNumber = 101 + orders.length;
     const assignedPartner: PartnerName = nextNumber % 2 === 0 ? 'مهند' : 'محمود';
+    const matchedClient =
+      clients.find(
+        (c) =>
+          c.id === payload.clientId ||
+          c.phone.replace(/\s+/g, '') === payload.phone.replace(/\s+/g, '')
+      ) || null;
+    const queueInfo = matchedClient
+      ? normalizeClientQueue(matchedClient, 1)
+      : null;
+
     const newOrder: OrderProject = {
       ...payload,
       id: `ord-${Date.now()}`,
       trackingCode: `VM-2026-${nextNumber}`,
+      queueNumber: queueInfo?.queueNumber,
+      queueLabel: queueInfo?.queueLabel,
+      barcodeCode: queueInfo?.barcodeCode,
       stage: 'new',
       assignedPartner,
       quotedPriceEgp: null,
@@ -371,10 +437,114 @@ export default function App() {
     );
   };
 
+  const handleDeliverDesignToClient = ({
+    client,
+    designTitle,
+    imageDataUrl,
+    notes,
+  }: {
+    client: ClientAccount;
+    designTitle: string;
+    imageDataUrl?: string;
+    notes?: string;
+  }) => {
+    const sender: PartnerName =
+      session.role === 'admin' ? session.partnerName : 'محمود';
+    const q = normalizeClientQueue(client, 1);
+    const nowLabel = new Date().toLocaleString('ar-EG', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+
+    const receipt: DesignDeliveryReceipt = {
+      id: `del-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      clientId: client.id,
+      clientName: client.fullName,
+      brandName: client.brandName,
+      phone: client.phone,
+      queueLabel: q.queueLabel,
+      barcodeCode: q.barcodeCode,
+      designTitle,
+      imageDataUrl,
+      notes,
+      sentBy: sender,
+      sentAt: nowLabel,
+    };
+
+    const nextReceipts = [receipt, ...deliveryReceipts];
+    setDeliveryReceipts(nextReceipts);
+    try {
+      localStorage.setItem(KEY_DELIVERIES, JSON.stringify(nextReceipts));
+    } catch {
+      // Ignore storage error
+    }
+
+    if (imageDataUrl) {
+      const alreadyStored = uploadedAssets.some(
+        (a) =>
+          a.targetClientId === client.id &&
+          a.title === designTitle &&
+          a.imageDataUrl === imageDataUrl
+      );
+      if (!alreadyStored) {
+        const assetItem: UploadedDesignAsset = {
+          id: `asset-${Date.now()}`,
+          title: designTitle,
+          notes,
+          imageDataUrl,
+          targetClientId: client.id,
+          targetLabel: `${client.brandName} (${client.fullName})`,
+          uploadedBy: sender,
+          createdAt: new Date().toISOString().slice(0, 10),
+          isFinishedDelivery: true,
+          deliveredToPhone: client.phone,
+          deliveredAt: nowLabel,
+        };
+        const nextAssets = [assetItem, ...uploadedAssets];
+        setUploadedAssets(nextAssets);
+        try {
+          localStorage.setItem(KEY_ASSETS, JSON.stringify(nextAssets));
+        } catch {
+          // Ignore storage error
+        }
+      }
+    }
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel(SYNC_CHANNEL);
+        ch.postMessage({ type: 'design_delivered', receipt });
+        ch.close();
+      } catch {
+        // Ignore
+      }
+    }
+
+    showToast(
+      `تم تأكيد انتهاء التصميم وإرساله لبوابة العميل (${q.queueLabel}) وتجهيز الإرسال لرقم ${client.phone}.`
+    );
+  };
+
   const handleMoveStage = (orderId: string, stage: KanbanStage) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, stage } : o))
     );
+    if (stage === 'delivered' && targetOrder) {
+      const matchedClient = clients.find(
+        (c) =>
+          c.id === targetOrder.clientId ||
+          c.phone.replace(/\s+/g, '') === targetOrder.phone.replace(/\s+/g, '')
+      );
+      if (matchedClient) {
+        handleDeliverDesignToClient({
+          client: matchedClient,
+          designTitle: `${targetOrder.serviceType} (${targetOrder.trackingCode})`,
+          notes: targetOrder.strategyNote,
+        });
+        return;
+      }
+    }
     showToast('تم تحديث مرحلة المشروع في لوحة Kanban.');
   };
 
@@ -428,6 +598,7 @@ export default function App() {
     setClients([]);
     setMessages([]);
     setUploadedAssets([]);
+    setDeliveryReceipts([]);
     setNotifications([]);
     setSurveys([]);
     showToast('تم تصفير كافة العملاء والأرباح والبيانات بنجاح.');
@@ -744,6 +915,17 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'apps' && (
+          <AppDesignSection
+            onRequestAppOrder={(cat, brief) => {
+              setPrefillCategory(cat);
+              setPrefillService(SERVICE_OPTIONS[5]);
+              setPrefillBrief(brief);
+              handleSelectTab('order');
+            }}
+          />
+        )}
+
         {activeTab === 'order' && (
           <OrderSection
             loggedInClient={loggedInClient}
@@ -783,6 +965,7 @@ export default function App() {
               orders={orders}
               messages={messages}
               uploadedAssets={uploadedAssets}
+              deliveryReceipts={deliveryReceipts}
               selectedOrderId={selectedClientOrderId}
               onSelectOrderId={setSelectedClientOrderId}
               onClientDecision={handleClientDecision}
@@ -845,6 +1028,8 @@ export default function App() {
               uploadedAssets={uploadedAssets}
               onUploadAssets={handleUploadAssets}
               onDeleteAsset={handleDeleteAsset}
+              deliveryReceipts={deliveryReceipts}
+              onDeliverDesignToClient={handleDeliverDesignToClient}
               notifications={notifications}
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled((prev) => !prev)}
@@ -951,6 +1136,13 @@ export default function App() {
               className="hover:text-white"
             >
               تنسيق الديكور
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('apps')}
+              className="hover:text-white"
+            >
+              تصميم الأبلكيشن
             </button>
             <button
               type="button"

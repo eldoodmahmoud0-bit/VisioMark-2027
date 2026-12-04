@@ -597,6 +597,17 @@ export const OrderSection: React.FC<OrderSectionProps> = ({
                   <span className="text-slate-400">الخدمة: </span>
                   <strong className="text-indigo-300">{createdOrder.serviceType}</strong>
                 </div>
+                {createdOrder.queueLabel && createdOrder.barcodeCode && (
+                  <div className="sm:col-span-2 border-t border-slate-800 pt-2">
+                    <span className="text-slate-400">رقم الانتظار والباركود: </span>
+                    <strong className="font-mono-tabular text-emerald-400">
+                      {createdOrder.queueLabel} · {createdOrder.barcodeCode}
+                    </strong>
+                    <span className="mr-2 text-slate-400">
+                      (سيُرسل التصميم عند الانتهاء إلى {createdOrder.phone})
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4">
