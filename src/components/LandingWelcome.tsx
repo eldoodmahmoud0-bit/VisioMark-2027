@@ -89,7 +89,7 @@ export const LandingWelcome: React.FC<LandingWelcomeProps> = ({
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-[#090d16] p-5 text-center lg:col-span-4">
             <div className="mb-4 aspect-[4/3] w-full overflow-hidden rounded-xl border border-slate-700/80 shadow-xl">
               <img
-                src="/assets/aistudio/Gemini_Generated_Image_16znya16znya16zn_37e04c74.jpg"
+                src="/assets/aistudio/Gemini_Generated_Image_atorobatorobator_7d94c2b9.jpg"
                 alt="إدارة شركة VisioMark — محمود ومهند"
                 className="h-full w-full object-cover object-center"
               />
@@ -168,6 +168,15 @@ export const LandingWelcome: React.FC<LandingWelcomeProps> = ({
               <span dir="ltr" className="font-mono-tabular">{num.display}</span>
             </a>
           ))}
+          <a
+            href={COMPANY_CONTACT.whatsappChannelUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            <span>قناة الواتساب</span>
+          </a>
           <a
             href={COMPANY_CONTACT.facebookUrl}
             target="_blank"

@@ -4,6 +4,7 @@ import { LandingWelcome } from './components/LandingWelcome';
 import { HomeSection } from './components/HomeSection';
 import { PortfolioSection } from './components/PortfolioSection';
 import { OrderSection } from './components/OrderSection';
+import { InteriorDesignSection } from './components/InteriorDesignSection';
 import { ClientSurveySection } from './components/ClientSurveySection';
 import { ClientPortalSection } from './components/ClientPortalSection';
 import { AdminSection } from './components/AdminSection';
@@ -12,6 +13,7 @@ import {
   INITIAL_CASE_STUDIES,
   INITIAL_FUNNEL,
   INITIAL_ORDERS,
+  SERVICE_OPTIONS,
 } from './data/seedData';
 import { COMPANY_CONTACT } from './data/contactInfo';
 import {
@@ -731,6 +733,17 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'interior' && (
+          <InteriorDesignSection
+            onRequestInteriorOrder={(cat, brief) => {
+              setPrefillCategory(cat);
+              setPrefillService(SERVICE_OPTIONS[4]);
+              setPrefillBrief(brief);
+              handleSelectTab('order');
+            }}
+          />
+        )}
+
         {activeTab === 'order' && (
           <OrderSection
             loggedInClient={loggedInClient}
@@ -910,6 +923,14 @@ export default function App() {
               </a>
             ))}
             <a
+              href={COMPANY_CONTACT.whatsappChannelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-emerald-300 hover:text-emerald-200"
+            >
+              قناة الواتساب
+            </a>
+            <a
               href={COMPANY_CONTACT.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -923,6 +944,13 @@ export default function App() {
               className="hover:text-white"
             >
               معرض النتائج
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('interior')}
+              className="hover:text-white"
+            >
+              تنسيق الديكور
             </button>
             <button
               type="button"

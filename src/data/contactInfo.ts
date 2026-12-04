@@ -1,6 +1,7 @@
 export const COMPANY_CONTACT = {
   email: 'eldoodmahmoud0@gmail.com',
   facebookUrl: 'https://www.facebook.com/share/1FA3w2a6gz/?mibextid=wwXIfr',
+  whatsappChannelUrl: 'https://whatsapp.com/channel/0029Vb9HtHoA2pLDcG3Q8A2R',
   whatsappNumbers: [
     {
       display: '01299959480',

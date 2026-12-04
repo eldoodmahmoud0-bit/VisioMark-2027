@@ -12,6 +12,7 @@ interface NavbarProps {
 const NAV_ITEMS: { id: TabId; label: string }[] = [
   { id: 'home', label: 'الرئيسية' },
   { id: 'portfolio', label: 'معرض النتائج' },
+  { id: 'interior', label: 'تنسيق الديكور' },
   { id: 'order', label: 'طلب وعقد' },
   { id: 'survey', label: 'استبيان العميل' },
   { id: 'client', label: 'بوابة العميل' },
@@ -52,7 +53,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <nav
           aria-label="التنقل الرئيسي"
-          className="hidden items-center gap-5 md:flex"
+          className="hidden items-center gap-4 lg:gap-5 md:flex"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;

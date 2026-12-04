@@ -412,6 +412,26 @@ export const ClientPortalSection: React.FC<ClientPortalSectionProps> = ({
                 </div>
               </div>
 
+              {/* Official WhatsApp Channel */}
+              <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4">
+                <div className="mb-1 flex items-center gap-2 text-xs font-bold text-emerald-400">
+                  <MessageCircle className="h-4 w-4" />
+                  <span>قناة الواتساب الرسمية للشركة</span>
+                </div>
+                <p className="mb-3 text-xs text-slate-400">
+                  انضم لقناة VisioMark الرسمية لمتابعة أحدث التصميمات والعروض الحصرية أولاً بأول.
+                </p>
+                <a
+                  href={COMPANY_CONTACT.whatsappChannelUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>متابعة قناة واتساب VisioMark</span>
+                </a>
+              </div>
+
               {/* Official Facebook Page */}
               <div className="rounded-xl border border-slate-800 bg-[#090d16] p-4">
                 <div className="mb-1 flex items-center gap-2 text-xs font-bold text-sky-400">

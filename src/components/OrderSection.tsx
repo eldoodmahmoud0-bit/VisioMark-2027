@@ -619,6 +619,15 @@ export const OrderSection: React.FC<OrderSectionProps> = ({
                     </a>
                   ))}
                   <a
+                    href={COMPANY_CONTACT.whatsappChannelUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>قناة الواتساب</span>
+                  </a>
+                  <a
                     href={COMPANY_CONTACT.facebookUrl}
                     target="_blank"
                     rel="noopener noreferrer"

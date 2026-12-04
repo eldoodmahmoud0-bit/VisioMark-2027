@@ -2,6 +2,7 @@ export type TabId =
   | 'auth'
   | 'home'
   | 'portfolio'
+  | 'interior'
   | 'order'
   | 'survey'
   | 'client'

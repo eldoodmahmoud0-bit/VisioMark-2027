@@ -17,6 +17,7 @@ export const SERVICE_OPTIONS = [
   'باقة سوشيال ميديا شهرية + Strategy Note لكل بوست',
   'بناء هوية بصرية كاملة + ملف Brand DNA',
   'تصميم صفحة هبوط وإعلانات تحويل مباشر (Conversion)',
+  'التصميم الداخلي الاستراتيجي ونقطة التحويل (تنسيق الديكور)',
 ];
 
 // Zeroed initial state — no pre-seeded clients, profits, or fake metrics
